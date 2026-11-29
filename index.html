@@ -2057,7 +2057,29 @@ html body #customer-outer #cust-auth-screen .btn-primary {
               </div>
             </div>
 
-            <div class="action-3-grid">
+          <!-- VIP STATUS CARD (DISPLAY ONLY) -->
+<div id="vip-customer-card" style="
+    margin:12px 0;
+    padding:14px;
+    border-radius:14px;
+    background:linear-gradient(135deg,#1e293b,#334155);
+    border:1px solid #64748b;
+    color:white;
+">
+    <div style="font-size:12px;opacity:.8;">Membership Status</div>
+
+    <div id="vip-customer-level" style="
+        font-size:22px;
+        font-weight:800;
+        margin-top:5px;
+    ">Regular</div>
+
+    <div id="vip-customer-status" style="
+        font-size:12px;
+        margin-top:6px;
+    ">Checking status...</div>
+</div>
+  <div class="action-3-grid">
               <div class="action-box" onclick="openCustModal('deposit1')">
                 <i class="fa-solid fa-circle-arrow-down" style="color:#059669; font-size:20px; margin-bottom:4px;"></i>
                 <h4 style="font-size:12px;" data-i18n="deposit">Deposit</h4>
@@ -2229,8 +2251,26 @@ html body #customer-outer #cust-auth-screen .btn-primary {
             <div id="admin-page-users" class="page active">
               <div style="margin-bottom:12px;"><input id="admin-user-search" type="search" placeholder="Search customers by ID, name, email or phone..." oninput="renderAdminUserLines()" style="width:100%;max-width:460px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" /></div>
               <div id="admin-users-lines-container"></div>
-            </div>
+            
 
+<!-- VIP PANEL START -->
+<div id="admin-vip-panel" style="
+    margin:15px 0;
+    padding:15px;
+    background:#172033;
+    border:1px solid #334155;
+    border-radius:12px;
+    color:white;
+">
+    <h3 style="margin-top:0;">VIP Membership Overview</h3>
+
+    <div id="admin-vip-list">
+        Loading membership records...
+    </div>
+</div>
+<!-- VIP PANEL END -->
+
+</div> <!-- admin-page-users close -->
 <div id="admin-page-order-management" class="page">
   <div class="card-box">
     <h4 style="font-size:16px; margin-bottom:12px;">
@@ -2340,9 +2380,151 @@ realtimeTest.subscribe((status) => {
   console.log('Supabase Realtime Status:', status);
 });
 
+// CUSTOMER VIP DISPLAY - READ ONLY
+async function loadCustomerVipStatus() {
+    const levelEl = document.getElementById("vip-customer-level");
+    const statusEl = document.getElementById("vip-customer-status");
 
+    if (!levelEl || !statusEl || !sb) return;
 
+    const { data: authData, error: authError } =
+        await sb.auth.getUser();
 
+    if (authError || !authData?.user) {
+        levelEl.textContent = "Regular";
+        statusEl.textContent = "Please log in";
+        return;
+    }
+
+    const userId = authData.user.id;
+
+    const { data, error } = await sb
+        .from("vip_memberships")
+        .select("vip_level, is_active")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+    if (error) {
+        levelEl.textContent = "Regular";
+        statusEl.textContent = "Membership unavailable";
+        console.error("VIP read error:", error);
+        return;
+    }
+
+    if (!data || !data.is_active) {
+        levelEl.textContent = "Regular";
+        statusEl.textContent = "Regular membership";
+        return;
+    }
+
+    levelEl.textContent = data.vip_level || "Regular";
+    statusEl.textContent = "VIP Active";
+}
+
+// Load when needed
+loadCustomerVipStatus();
+
+// ADMIN VIP OVERVIEW - READ ONLY
+async function loadAdminVipOverview() {
+    const container = document.getElementById("admin-vip-list");
+    if (!container || !sb) return;
+
+    // Verify current logged-in user
+    const { data: authData, error: authError } =
+        await sb.auth.getUser();
+
+    if (authError || !authData?.user) {
+        container.textContent = "Login required.";
+        return;
+    }
+
+    // Verify admin role from profiles table
+    const { data: profile, error: roleError } = await sb
+        .from("profiles")
+        .select("role")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+
+    if (roleError || profile?.role !== "admin") {
+        container.textContent = "Admin access required.";
+        return;
+    }
+
+    // Fetch VIP overview
+    const { data, error } = await sb
+        .from("vip_memberships")
+        .select("user_id, vip_level, is_active, updated_at")
+        .order("updated_at", { ascending: false });
+
+    if (error) {
+        container.textContent = "Unable to load memberships.";
+        console.error(error);
+        return;
+    }
+
+    if (!data || data.length === 0) {
+        container.textContent = "No membership records found.";
+        return;
+    }
+
+    container.replaceChildren();
+
+    data.forEach(item => {
+        const card = document.createElement("div");
+
+        card.style.cssText = `
+            padding:10px;
+            margin:8px 0;
+            background:#263247;
+            border-radius:8px;
+        `;
+
+        const level = document.createElement("strong");
+        level.textContent = item.vip_level || "Regular";
+
+        const status = document.createElement("div");
+        status.textContent = item.is_active
+            ? "Active"
+            : "Inactive";
+
+        const id = document.createElement("small");
+        id.textContent = "Customer ID: " + item.user_id;
+
+        card.append(level, status, id);
+        container.appendChild(card);
+    });
+}
+
+// ADMIN VIP REALTIME REFRESH
+let adminVipRealtimeChannel = null;
+
+function startAdminVipRealtime() {
+    if (adminVipRealtimeChannel) return;
+
+    adminVipRealtimeChannel = sb
+        .channel("admin-vip-live-updates")
+        .on(
+            "postgres_changes",
+            {
+                event: "*",
+                schema: "public",
+                table: "vip_memberships"
+            },
+            () => {
+                loadAdminVipOverview();
+            }
+        )
+        .subscribe((status) => {
+            console.log("Admin VIP realtime:", status);
+        });
+}
+
+function stopAdminVipRealtime() {
+    if (!adminVipRealtimeChannel) return;
+
+    sb.removeChannel(adminVipRealtimeChannel);
+    adminVipRealtimeChannel = null;
+}
   const firebaseConfig = {
       apiKey: "AIzaSyAV_5WLb1yaI0npOGNGANYowNjNTzTyiP4",
       authDomain: "globel-e-commerce.firebaseapp.com",
@@ -6208,6 +6390,8 @@ async function decideAdminTx(id, decision) {
     }
 
     console.log("Admin authenticated:", data.user.id);
+loadAdminVipOverview();
+startAdminVipRealtime();
 
   } catch (err) {
     console.error("Admin login error:", err);
@@ -6217,7 +6401,8 @@ async function decideAdminTx(id, decision) {
 
 
 async function handleAdminLogout() {
-  adminAuthenticated = false;
+stopAdminVipRealtime();  
+adminAuthenticated = false;
   try {
     const { error } = await sb.auth.signOut();
 
@@ -6835,6 +7020,78 @@ async function adminSavePlatformSettings() {
         alert("Settings update failed: " + error.message);
     }
 }
+
+<!-- SAFE VIP DISPLAY MODULE - ISOLATED -->
+<div id="safeVip_module" style="display:none; margin:12px 0; padding:15px; border-radius:12px; border:1px solid #ddd;">
+  <h3>VIP Membership</h3>
+  <div id="safeVip_level">Loading...</div>
+  <div id="safeVip_status"></div>
+</div>
+
+<script>
+(function () {
+  if (window.__safeVipModuleLoaded) return;
+  window.__safeVipModuleLoaded = true;
+
+  const box = document.getElementById("safeVip_module");
+  const levelEl = document.getElementById("safeVip_level");
+  const statusEl = document.getElementById("safeVip_status");
+
+  // Is module ko existing system mein interfere nahi karne dena
+  try {
+    const client = window.supabaseClient || window.supabase;
+
+    if (!client || typeof client.from !== "function") {
+      levelEl.textContent = "VIP status unavailable";
+      statusEl.textContent = "Database connection not detected";
+      return;
+    }
+
+    async function loadSafeVip() {
+      const { data, error } = await client
+        .from("vip_status")
+        .select("vip_level,is_active")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (error) {
+        levelEl.textContent = "VIP status unavailable";
+        return;
+      }
+
+      if (!data) {
+        levelEl.textContent = "No VIP";
+        statusEl.textContent = "Inactive";
+        return;
+      }
+
+      const level = Number(data.vip_level) || 0;
+
+      levelEl.textContent =
+        level === 0 ? "No VIP" : "VIP " + level;
+
+      statusEl.textContent =
+        data.is_active ? "Active" : "Inactive";
+    }
+
+    loadSafeVip();
+
+    client
+      .channel("safeVip_readonly_channel")
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "vip_status",
+        filter: "id=eq.1"
+      }, function () {
+        loadSafeVip();
+      })
+      .subscribe();
+
+  } catch (err) {
+    console.warn("VIP module isolated error:", err);
+  }
+})();
 </script>
 
 </body>
