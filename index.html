@@ -7021,78 +7021,8 @@ async function adminSavePlatformSettings() {
     }
 }
 
-<!-- SAFE VIP DISPLAY MODULE - ISOLATED -->
-<div id="safeVip_module" style="display:none; margin:12px 0; padding:15px; border-radius:12px; border:1px solid #ddd;">
-  <h3>VIP Membership</h3>
-  <div id="safeVip_level">Loading...</div>
-  <div id="safeVip_status"></div>
-</div>
 
-<script>
-(function () {
-  if (window.__safeVipModuleLoaded) return;
-  window.__safeVipModuleLoaded = true;
 
-  const box = document.getElementById("safeVip_module");
-  const levelEl = document.getElementById("safeVip_level");
-  const statusEl = document.getElementById("safeVip_status");
-
-  // Is module ko existing system mein interfere nahi karne dena
-  try {
-    const client = window.supabaseClient || window.supabase;
-
-    if (!client || typeof client.from !== "function") {
-      levelEl.textContent = "VIP status unavailable";
-      statusEl.textContent = "Database connection not detected";
-      return;
-    }
-
-    async function loadSafeVip() {
-      const { data, error } = await client
-        .from("vip_status")
-        .select("vip_level,is_active")
-        .eq("id", 1)
-        .maybeSingle();
-
-      if (error) {
-        levelEl.textContent = "VIP status unavailable";
-        return;
-      }
-
-      if (!data) {
-        levelEl.textContent = "No VIP";
-        statusEl.textContent = "Inactive";
-        return;
-      }
-
-      const level = Number(data.vip_level) || 0;
-
-      levelEl.textContent =
-        level === 0 ? "No VIP" : "VIP " + level;
-
-      statusEl.textContent =
-        data.is_active ? "Active" : "Inactive";
-    }
-
-    loadSafeVip();
-
-    client
-      .channel("safeVip_readonly_channel")
-      .on("postgres_changes", {
-        event: "*",
-        schema: "public",
-        table: "vip_status",
-        filter: "id=eq.1"
-      }, function () {
-        loadSafeVip();
-      })
-      .subscribe();
-
-  } catch (err) {
-    console.warn("VIP module isolated error:", err);
-  }
-})();
 </script>
-
 </body>
 </html>
