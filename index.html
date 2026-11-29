@@ -2058,7 +2058,7 @@ html body #customer-outer #cust-auth-screen .btn-primary {
             </div>
 
           <!-- VIP STATUS CARD (DISPLAY ONLY) -->
-<div id="vip-customer-card" style="
+<div id="vip-customer-card" onclick="openCustomerVipGrabbing()" style=" style="
     margin:12px 0;
     padding:14px;
     border-radius:14px;
@@ -2443,6 +2443,41 @@ async function loadCustomerVipStatus() {
 
 // Initial customer VIP status read
 loadCustomerVipStatus();
+
+
+async function openCustomerVipGrabbing() {
+    const { data: authData, error: authError } = await sb.auth.getUser();
+
+    if (authError || !authData?.user) {
+        alert("Please login first.");
+        return;
+    }
+
+    const { data, error } = await sb
+        .from("vip_memberships")
+        .select("vip_level, is_active")
+        .eq("user_id", authData.user.id)
+        .maybeSingle();
+
+    if (error) {
+        alert("Unable to verify VIP membership. Please try again.");
+        console.error(error);
+        return;
+    }
+
+    const level = String(data?.vip_level || "").trim().toUpperCase();
+
+    if (
+        data?.is_active !== true ||
+        !["VIP", "VIP 2", "VIP 3"].includes(level)
+    ) {
+        alert("Your VIP membership is not active.");
+        return;
+    }
+
+    switchCustPage("grabbing");
+}
+
 
 // CUSTOMER VIP REALTIME - DISPLAY ONLY.
 // Refreshes the membership label when this signed-in customer's
@@ -3738,6 +3773,25 @@ function isAdminPath() {
     search.includes("admin=login")
   );
 }
+
+
+async function userSetVipLevel(userId, level) {
+  const allowedLevels = ["Regular", "VIP", "VIP 2", "VIP 3"];
+
+  if (!allowedLevels.includes(level)) {
+    alert("Invalid VIP membership.");
+    return;
+  }
+
+  const success = await saveLiveCustomerControls(userId, {
+    vipLevel: level
+  });
+
+  if (success) {
+    alert("VIP Membership updated to " + level);
+  }
+}
+
 async function handleCustLogout() {
   try {
     const { error } = await sb.auth.signOut();
@@ -4293,7 +4347,22 @@ function renderAdminUserLines() {
         </div>
 
         <div class="user-inline-controls">
-          <div style="display:flex; align-items:center; gap:6px; background:#eef2ff; padding:6px 10px; border-radius:9px; border:1px solid #c7d2fe;">
+
+<div style="display:flex; align-items:center; gap:6px; background:#f3e8ff; padding:6px 10px; border-radius:9px; border:1px solid #d8b4fe;">
+  <span style="font-size:11px; font-weight:700; color:#6b21a8;">VIP Membership:</span>
+  <select
+    id="vip-level-${user.id}"
+    onchange="userSetVipLevel('${user.id}', this.value)"
+    style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; font-size:11px; font-weight:600;"
+  >
+    <option value="Regular" ${(user.vipLevel || 'Regular') === 'Regular' ? 'selected' : ''}>Regular</option>
+    <option value="VIP" ${user.vipLevel === 'VIP' ? 'selected' : ''}>VIP</option>
+    <option value="VIP 2" ${user.vipLevel === 'VIP 2' ? 'selected' : ''}>VIP 2</option>
+    <option value="VIP 3" ${user.vipLevel === 'VIP 3' ? 'selected' : ''}>VIP 3</option>
+  </select>
+</div>
+          
+<div style="display:flex; align-items:center; gap:6px; background:#eef2ff; padding:6px 10px; border-radius:9px; border:1px solid #c7d2fe;">
             <span style="font-size:11px; font-weight:700; color:#334155;">Status:</span>
             <select id="status-select-${user.id}" onchange="userSetStatus('${user.id}', this.value)" style="padding:4px 7px; border-radius:6px; border:1px solid #cbd5e1; font-size:11px; font-weight:600;">
               <option value="Active" ${user.accountStatus === 'Active' ? 'selected' : ''}>Active</option>
