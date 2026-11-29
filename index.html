@@ -2374,6 +2374,26 @@ const sb = window.supabase.createClient(
 );
 console.log("Supabase client initialized");
 
+// Admin user-list VIP labels are display-only. No task, commission, or Lucky Order logic is changed.
+let adminVipDisplayCache = new Map();
+let adminVipDisplayLoadError = false;
+async function refreshAdminVipDisplayCache() {
+  if (!sb) return;
+  const { data, error } = await sb
+    .from("vip_memberships")
+    .select("user_id, vip_level, is_active, updated_at");
+  if (error) {
+    adminVipDisplayLoadError = true;
+    console.warn("Inline VIP display read failed:", error);
+    renderAdminUserLines();
+    return;
+  }
+  adminVipDisplayLoadError = false;
+  adminVipDisplayCache = new Map((data || []).map(row => [String(row.user_id), row]));
+  renderAdminUserLines();
+}
+refreshAdminVipDisplayCache();
+
 const realtimeTest = sb.channel('connection-test');
 
 realtimeTest.subscribe((status) => {
@@ -2512,6 +2532,7 @@ function startAdminVipRealtime() {
             },
             () => {
                 loadAdminVipOverview();
+                refreshAdminVipDisplayCache();
             }
         )
         .subscribe((status) => {
@@ -4203,6 +4224,7 @@ function renderAdminUserLines() {
           <div><span style="color:#64748b;">Phone:</span> <strong>${user.phone}</strong></div>
           <div><span style="color:#64748b;">Email:</span> <strong>${user.email}</strong></div>
           <div><span style="color:#64748b;">Tasks:</span> <strong>${user.completedTasks} / ${user.totalTasks}</strong> • <span style="color:#059669; font-weight:700;">Today: $${user.todayEarn.toFixed(2)}</span></div>
+          <div><span style="color:#64748b;">VIP:</span> <strong style="color:${adminVipDisplayCache.get(String(user.id))?.is_active ? '#7c3aed' : '#64748b'};">${adminVipDisplayLoadError ? 'Unavailable' : (adminVipDisplayCache.get(String(user.id))?.is_active ? escapeLuckyText(adminVipDisplayCache.get(String(user.id))?.vip_level || 'VIP') : 'Regular')}</strong> <small style="color:#94a3b8;">${adminVipDisplayCache.get(String(user.id))?.is_active ? 'Active' : (adminVipDisplayLoadError ? 'Read error' : 'Inactive')}</small></div>
         </div>
 
         <div class="user-inline-controls">
