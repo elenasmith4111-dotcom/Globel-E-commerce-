@@ -2441,8 +2441,73 @@ async function loadCustomerVipStatus() {
     statusEl.textContent = "VIP Active";
 }
 
-// Load when needed
+// Initial customer VIP status read
 loadCustomerVipStatus();
+
+// CUSTOMER VIP REALTIME - DISPLAY ONLY.
+// Refreshes the membership label when this signed-in customer's
+// vip_memberships row changes. It does not change task counts or task rules.
+let customerVipRealtimeChannel = null;
+
+async function startCustomerVipRealtime() {
+    if (!sb) return;
+
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    const customerId = authData?.user?.id;
+
+    if (authError || !customerId) {
+        if (customerVipRealtimeChannel) {
+            await sb.removeChannel(customerVipRealtimeChannel);
+            customerVipRealtimeChannel = null;
+        }
+        return;
+    }
+
+    if (customerVipRealtimeChannel) {
+        await sb.removeChannel(customerVipRealtimeChannel);
+        customerVipRealtimeChannel = null;
+    }
+
+    customerVipRealtimeChannel = sb
+        .channel("customer-vip-membership-" + customerId)
+        .on(
+            "postgres_changes",
+            {
+                event: "*",
+                schema: "public",
+                table: "vip_memberships",
+                filter: "user_id=eq." + customerId
+            },
+            () => {
+                loadCustomerVipStatus();
+            }
+        )
+        .subscribe((status, err) => {
+            console.log("Customer VIP realtime:", status, err || "");
+        });
+}
+
+// Start/restart the customer-specific listener after login/session changes.
+startCustomerVipRealtime();
+
+sb.auth.onAuthStateChange((_event, session) => {
+    // Defer Supabase calls until the auth callback has completed.
+    setTimeout(() => {
+        if (session?.user) {
+            loadCustomerVipStatus();
+            startCustomerVipRealtime();
+        } else {
+            if (customerVipRealtimeChannel) {
+                sb.removeChannel(customerVipRealtimeChannel);
+                customerVipRealtimeChannel = null;
+            }
+            const levelEl = document.getElementById("vip-customer-level");
+            const statusEl = document.getElementById("vip-customer-status");
+            if (levelEl) levelEl.textContent = "Regular";
+            if (statusEl) statusEl.textContent = "Please log in";
+        }
+    }, 0);
+});
 
 // ADMIN VIP OVERVIEW - READ ONLY
 async function loadAdminVipOverview() {
