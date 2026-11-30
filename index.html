@@ -1998,34 +1998,57 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 </div>
 
 
-          <!-- GRABBING PAGE -->
-          <div id="cust-page-grabbing" class="page">
-            <div id="grab-zero-balance-alert"></div>
-            <div class="grab-stats-card">
-              <div style="text-align:center; border-bottom:1px solid rgba(255,255,255,0.2); padding-bottom:8px;">
-                <span style="font-size:11px; opacity:0.85;" data-i18n="accBalance">Account Balance (USDT)</span>
-                <h2 id="grab-balance" style="font-size:26px; color:#fde68a;">$0.00</h2>
-              </div>
-              <div class="grab-sub-grid">
-                <div class="grab-sub-item"><span data-i18n="todayEarn">Today's Earn</span><strong id="grab-today-earn" style="color:#6ee7b7;">+$0.00</strong></div>
-                <div class="grab-sub-item"><span data-i18n="accStatus">Account Status</span><strong id="grab-status-text" style="color:#fde68a;">Active</strong></div>
-                <div class="grab-sub-item"><span data-i18n="totalTasks">Total Tasks</span><strong id="grab-total-tasks">0 / 25</strong></div>
-                <div class="grab-sub-item"><span data-i18n="remTasks">Remaining Tasks</span><strong id="grab-rem-tasks">25</strong></div>
-              </div>
+         
+<!-- GRABBING PAGE -->
+<div id="cust-page-grabbing" class="page">
+    <div id="grab-zero-balance-alert"></div>
+
+    <div class="grab-stats-card">
+        <div style="text-align:center; border-bottom:1px solid rgba(255,255,255,0.2); padding-bottom:8px;">
+            <span style="font-size:11px; opacity:0.85;" data-i18n="accBalance">Account Balance (USDT)</span>
+            <h2 id="grab-balance" style="font-size:26px; color:#fde68a;">$0.00</h2>
+        </div>
+
+        <div class="grab-sub-grid">
+            <div class="grab-sub-item">
+                <span data-i18n="todayEarn">Today's Earn</span>
+                <strong id="grab-today-earn" style="color:#6ee7b7;">+$0.00</strong>
             </div>
 
-            <div class="grab-full-stage-card">
-              <div id="grab-stage-area"></div>
+            <div class="grab-sub-item">
+                <span data-i18n="accStatus">Account Status</span>
+                <strong id="grab-status-text" style="color:#fde68a;">Active</strong>
             </div>
-          </div>
 
-          <!-- ORDERS PAGE -->
-          <div id="cust-page-orders" class="page">
-            <h4 style="font-size:15px; margin-bottom:10px; color:#1e1b4b;" data-i18n="completedHistory">Completed Order History</h4>
-            <div id="orders-list">
-              <p style="text-align:center; color:#64748b; font-size:12px; margin-top:30px;" data-i18n="noOrders">No orders completed yet.</p>
+            <div class="grab-sub-item">
+                <span>VIP Membership</span>
+                <strong id="grab-account-status" style="color:#fde68a;">Regular / Active</strong>
             </div>
-          </div>
+
+            <div class="grab-sub-item">
+                <span data-i18n="totalTasks">Total Tasks</span>
+                <strong id="grab-total-tasks">0 / 25</strong>
+            </div>
+
+            <div class="grab-sub-item">
+                <span data-i18n="remTasks">Remaining Tasks</span>
+                <strong id="grab-rem-tasks">25</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="grab-full-stage-card">
+        <div id="grab-stage-area"></div>
+    </div>
+</div>
+
+<!-- ORDERS PAGE -->
+<div id="cust-page-orders" class="page">
+    <h4 style="font-size:15px; margin-bottom:10px; color:#1e1b4b;" data-i18n="completedHistory">Completed Order History</h4>
+    <div id="orders-list">
+        <p style="text-align:center; color:#64748b; font-size:12px; margin-top:30px;" data-i18n="noOrders">No orders completed yet.</p>
+    </div>
+</div>
 
           <!-- PROFILE PAGE (ACCOUNT SETTINGS ACCORDION CARD + COMPACT LOGOUT, NO WHITE SPACE) -->
         <div id="cust-page-profile" class="page">
