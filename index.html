@@ -6320,14 +6320,6 @@ function openCustModal(type, presetAmount = "", luckyOrderId = null) {
   ? String(luckyOrderId)
   : null;
 
-if (u.withdrawBlocked) {
-    alert("Your withdrawal is restricted.");
-    return;
-}      if (u.accountStatus === "Deactive") {
-        alert("Your account is Deactivated.");
-        return;
-      }
-
       const overlay = document.getElementById('modal-overlay');
       const content = document.getElementById('modal-content');
       overlay.style.display = 'flex';
@@ -6470,7 +6462,6 @@ if (u.withdrawBlocked) {
         };
 
         renderHistoryModalContent();
-
         if (typeof syncLiveTransactionsFromSupabase === "function") {
           syncLiveTransactionsFromSupabase().then(() => {
             if (document.getElementById('modal-overlay')?.style.display === 'flex') {
@@ -6479,7 +6470,7 @@ if (u.withdrawBlocked) {
           });
         }
 
-} else if (type === 'bindWallet') {
+      } else if (type === 'bindWallet') {
         const currentBoundText = String(
           u.boundWallet || u.trc20Address || "TRC20 or Bank Transfer"
         ).trim();
