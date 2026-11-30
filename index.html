@@ -2474,8 +2474,7 @@ const level = String(data?.vip_level || "Regular").trim();
     } catch (err) {
         console.error("VIP loading failed:", err);
     }
-}
-async function openCustomerVipGrabbing() {
+}async function openCustomerVipGrabbing() {
     const { data: authData, error: authError } = await sb.auth.getUser();
 
     if (authError || !authData?.user) {
@@ -2483,10 +2482,12 @@ async function openCustomerVipGrabbing() {
         return;
     }
 
+    const userId = authData.user.id;
+
     const { data, error } = await sb
         .from("vip_memberships")
         .select("vip_level, is_active")
-        .eq("user_id", authData.user.id)
+        .eq("user_id", userId)
         .maybeSingle();
 
     if (error) {
@@ -2505,15 +2506,21 @@ async function openCustomerVipGrabbing() {
         return;
     }
 
+    // Update current customer VIP status
+    const customer = state.users.find(
+        u => String(u.id) === String(userId)
+    );
+
+    if (customer) {
+        customer.vipLevel = level === "VIP" ? "VIP" : level;
+        customer.vipActive = true;
+        customer.tier = customer.vipLevel;
+        customer.totalTasks = getCustomerTaskLimit(customer);
+    }
+
+    renderAll();
     switchCustPage("grabbing");
 }
-
-
-// CUSTOMER VIP REALTIME - DISPLAY ONLY.
-// Refreshes the membership label when this signed-in customer's
-// vip_memberships row changes. It does not change task counts or task rules.
-let customerVipRealtimeChannel = null;
-
 async function startCustomerVipRealtime() {
     if (!sb) return;
 
@@ -4288,11 +4295,11 @@ const hasEnough = absLuckyAmt > 0 && (
     stageArea.innerHTML = `
       <div class="product-preview">
         <i class="fa-solid fa-circle-check" style="font-size:40px; color:#059669; margin-bottom:8px;"></i>
-        <h4 style="font-size:16px; color:#1e1b4b;">All 25 Tasks Completed!</h4>
+<h4 style="font-size:16px; color:#1e1b4b;">All ${u.totalTasks} Tasks Completed!</h4>
         <p style="font-size:12px; color:#64748b; margin-top:4px;">Your daily task batch is complete. Contact support or wait for admin task reset.</p>
       </div>
       <button class="btn-primary" style="opacity:0.65; cursor:not-allowed;" disabled>
-        <i class="fa-solid fa-check"></i> 25 / 25 Tasks Completed
+<i class="fa-solid fa-check"></i> ${u.totalTasks} / ${u.totalTasks} Tasks Completed
       </button>
     `;
   } else {
@@ -4583,18 +4590,12 @@ async function grabOrder() {
   u.vipLevel = tier;
   u.tier = tier;
 
-  const normalizedTier = tier.toLowerCase();
-  let vipTaskLimit = 25;
+u.vipActive = membership?.is_active === true;
+u.vipLevel = tier;
+u.tier = tier;
 
-  if (normalizedTier.includes("vip 1") || normalizedTier.includes("vip1")) {
-    vipTaskLimit = 5;
-  } else if (normalizedTier.includes("vip 2") || normalizedTier.includes("vip2")) {
-    vipTaskLimit = 4;
-  } else if (normalizedTier.includes("vip 3") || normalizedTier.includes("vip3")) {
-    vipTaskLimit = 3;
-  }
-
-  u.totalTasks = vipTaskLimit;
+const vipTaskLimit = getCustomerTaskLimit(u);
+u.totalTasks = vipTaskLimit;
 
   const lucky = u.activeLuckyOrder;
   const nextTaskNum = Number(u.completedTasks || 0) + 1;
@@ -5740,7 +5741,38 @@ async function creditLedgerEntry(userId, amount, entryType = "commission") {
 async function completeDemoLuckyOrder(orderId) {
   const u = typeof getActiveUser === "function" ? getActiveUser() : null;
   if (!u) return;
+// Verify the customer's actual VIP membership
+const { data: authData, error: authError } = await sb.auth.getUser();
 
+if (authError || !authData?.user?.id) {
+  alert("Please login again.");
+  return;
+}
+
+const { data: membership, error: membershipError } = await sb
+  .from("vip_memberships")
+  .select("vip_level, is_active")
+  .eq("user_id", authData.user.id)
+  .maybeSingle();
+
+if (membershipError) {
+  console.error("VIP verification error:", membershipError);
+  alert("Unable to verify membership.");
+  return;
+}
+
+u.vipLevel = membership?.is_active === true
+  ? String(membership.vip_level || "Regular").trim()
+  : "Regular";
+
+u.vipActive = membership?.is_active === true;
+u.totalTasks = getCustomerTaskLimit(u);
+
+// Stop when the customer's daily task limit is reached
+if (Number(u.completedTasks || 0) >= u.totalTasks) {
+  alert(`You have completed all ${u.totalTasks} tasks.`);
+  return;
+}
   const nextTaskNum = Number(u.completedTasks || 0) + 1;
 
   const order = (orderId && demoLuckyOrders[orderId])
