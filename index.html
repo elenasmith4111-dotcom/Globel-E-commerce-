@@ -3621,12 +3621,7 @@ const record = makeUserRecord({
         : (latestRecord._taskSyncUntil || 0)
 });
 
-totalTasks: vipLimit,
-  todayEarn: keepRecentTaskState
-    ? Math.max(incomingTodayEarn, currentTodayEarn)
-    : incomingTodayEarn,
-  _taskSyncUntil: latestRecord._taskSyncUntil || 0
-});
+
     delete record.loginPassword;
     delete record.withdrawPassword;
 
