@@ -2436,7 +2436,7 @@ async function loadCustomerVipStatus(userId = null) {
             return;
         }
 
-        const level = data?.vip_level || "Regular";
+const level = String(data?.vip_level || "Regular").trim();
         const active = data?.is_active === true;
 
         // Local customer object update
@@ -2448,7 +2448,8 @@ async function loadCustomerVipStatus(userId = null) {
             customer.vipLevel = level;
             customer.vipActive = active;
             customer.tier = level === "Regular"
-                ? "Regular Account"
+customer.totalTasks = getCustomerTaskLimit(customer);               
+ ? "Regular Account"
                 : level;
         }
 
@@ -3018,7 +3019,7 @@ function makeUserRecord(partial = {}) {
         balance: Number.isFinite(parsedBalance) ? parsedBalance : 0,
         todayEarn: Number(partial.todayEarn || 0),
         completedTasks: Number(partial.completedTasks || 0),
-        totalTasks: 25,
+totalTasks: Number(partial.totalTasks || 25),
         boundWallet: partial.boundWallet || "TRC20 or Bank Transfer",
         adminNotification: partial.adminNotification || "",
         activeLuckyOrder: partial.activeLuckyOrder || null
@@ -3617,7 +3618,8 @@ async function handleSupabaseAuth(user) {
       state.users = [profile];
       state.activeUserId = user.id;
       state.customerLoggedIn = true;
-
+// Load VIP membership from Supabase
+await loadCustomerVipStatus(user.id);
       // Load customer's Lucky Orders
       const { data: orders, error: ordersError } = await sb
         .from("lucky_orders")
@@ -3841,13 +3843,14 @@ async function userSetVipLevel(userId, level) {
             u => String(u.id) === String(userId)
         );
 
-        if (customer) {
-            customer.vipLevel = level;
-            customer.tier = level === "Regular"
-                ? "Regular Account"
-                : level;
-            customer.vipActive = isActive;
-        }
+       if (customer) {
+    customer.vipLevel = level;
+    customer.tier = level === "Regular"
+        ? "Regular Account"
+        : level;
+    customer.vipActive = isActive;
+    customer.totalTasks = getCustomerTaskLimit(customer);
+}
 
         // Refresh customer/admin display
         renderAll();
@@ -3917,6 +3920,19 @@ function buildTelegramHref(raw) {
 function buildWhatsappHref(raw) {
   const digits = String(raw || "").replace(/[^0-9]/g, "");
   return digits ? "https://wa.me/" + digits : "https://wa.me/";
+}
+
+function getCustomerTaskLimit(user) {
+    const level = String(user?.vipLevel || "Regular").trim().toUpperCase();
+    const active = user?.vipActive === true;
+
+    if (!active) return 25;
+
+    if (level === "VIP") return 5;
+    if (level === "VIP 2") return 4;
+    if (level === "VIP 3") return 3;
+
+    return 25;
 }
 
 function applyRouting() {
@@ -3997,7 +4013,9 @@ function getDemoCommissionForUser(u) {
 
 function renderAll() {
   const u = getActiveUser();
-  const luckyOrderSlot = null;
+  // Calculate task limit from the verified VIP membership
+  u.totalTasks = getCustomerTaskLimit(u);  
+const luckyOrderSlot = null;
   const nextTaskNumber = Number(u.completedTasks || 0) + 1;
 
   const demoOrder = Object.values(demoLuckyOrders || {})
@@ -4534,12 +4552,45 @@ async function grabOrder() {
   if (!u) return;
 
   // VIP task limits; Regular remains 25
-  const tier = String(u.tier || "Regular Account").toLowerCase();
+   // Read actual VIP membership from Supabase
+  let tier = String(u.vipLevel || u.tier || "Regular Account");
+
+  const { data: authData, error: authError } = await sb.auth.getUser();
+
+  if (authError || !authData?.user?.id) {
+    alert("Please login again to verify membership.");
+    return;
+  }
+
+  const { data: membership, error: membershipError } = await sb
+    .from("vip_memberships")
+    .select("vip_level, is_active")
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+
+  if (membershipError) {
+    console.error(membershipError);
+    alert("VIP membership verification failed.");
+    return;
+  }
+
+  tier = membership?.is_active === true
+    ? membership.vip_level
+    : "Regular Account";
+
+  u.vipLevel = tier;
+  u.tier = tier;
+
+  const normalizedTier = tier.toLowerCase();
   let vipTaskLimit = 25;
 
-  if (tier.includes("vip 1") || tier.includes("vip1")) vipTaskLimit = 5;
-  else if (tier.includes("vip 2") || tier.includes("vip2")) vipTaskLimit = 4;
-  else if (tier.includes("vip 3") || tier.includes("vip3")) vipTaskLimit = 3;
+  if (normalizedTier.includes("vip 1") || normalizedTier.includes("vip1")) {
+    vipTaskLimit = 5;
+  } else if (normalizedTier.includes("vip 2") || normalizedTier.includes("vip2")) {
+    vipTaskLimit = 4;
+  } else if (normalizedTier.includes("vip 3") || normalizedTier.includes("vip3")) {
+    vipTaskLimit = 3;
+  }
 
   u.totalTasks = vipTaskLimit;
 
@@ -5084,13 +5135,35 @@ async function saveUserLuckyOrder(userId) {
   const amount = Number(amountInput.value);
   const commission = Number(commissionInput.value);
 
-  // VIP task limits; Regular remains 25
-  const tier = String(user.tier || "Regular Account").toLowerCase();
+  // Verify customer's actual VIP membership
+let maxTasks = 25;
 
-  let maxTasks = 25;
-  if (tier.includes("vip 1") || tier.includes("vip1")) maxTasks = 5;
-  else if (tier.includes("vip 2") || tier.includes("vip2")) maxTasks = 4;
-  else if (tier.includes("vip 3") || tier.includes("vip3")) maxTasks = 3;
+try {
+  const { data: membership, error } = await sb
+    .from("vip_memberships")
+    .select("vip_level, is_active")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  const tier = membership?.is_active === true
+    ? String(membership.vip_level || "").trim().toLowerCase()
+    : "regular";
+
+  if (tier === "vip" || tier === "vip 1" || tier === "vip1") {
+    maxTasks = 5;
+  } else if (tier === "vip 2" || tier === "vip2") {
+    maxTasks = 4;
+  } else if (tier === "vip 3" || tier === "vip3") {
+    maxTasks = 3;
+  }
+
+} catch (err) {
+  console.error("VIP membership verification error:", err);
+  alert("Could not verify customer membership: " + err.message);
+  return;
+}
 
   if (!Number.isInteger(taskNum) || taskNum < 1 || taskNum > maxTasks) {
     alert("Task number must be between 1 and " + maxTasks + " for this membership.");
