@@ -3524,9 +3524,7 @@ totalTasks: getCustomerTaskLimit({
         user.id
       );
     }
-const keepRecentTaskState =
-  Boolean(latestRecord._taskSyncUntil) &&
-  Date.now() < Number(latestRecord._taskSyncUntil);
+
 
 const incomingCompleted = Number(
   data.metadata?.completedTasks ?? data.metadata?.tasksCompleted ?? 0
