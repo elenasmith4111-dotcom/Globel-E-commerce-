@@ -3692,6 +3692,7 @@ profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   }, scheduleCustomerProfileReload)
 
   .subscribe();
+}
 // ================= SAVE DATA TO SUPABASE =================
 
 async function pushToBackend() {
@@ -5957,7 +5958,8 @@ function dismissCustomerNotification() {
 
     function revealNextProduct() {
       const u = getActiveUser();
-      const item = unique25Products[Math.min(u.completedTasks, unique25Products.length - 1)];
+if (!u) return;      
+const item = unique25Products[Math.min(u.completedTasks, unique25Products.length - 1)];
       u.pendingTaskCommission = getDemoCommissionForUser(u);
       u.productRevealed = true;
       renderAll();
@@ -6051,8 +6053,12 @@ u.vipLevel = membership?.is_active === true
 
 
 // Stop when the customer's daily task limit is reached
-if (Number(u.completedTasks || 0) >= u.totalTasks) {
-  alert(`You have completed all ${u.totalTasks} tasks.`);
+const taskLimit = Number(
+  u.totalTasks || getCustomerTaskLimit(u) || 25
+);
+
+if (Number(u.completedTasks || 0) >= taskLimit) {
+  alert(`You have completed all ${taskLimit} tasks.`);
   return;
 }
   const nextTaskNum = Number(u.completedTasks || 0) + 1;
@@ -6365,7 +6371,7 @@ function openCustModal(type, presetAmount = "", luckyOrderId = null) {
         <strong style="display:block; margin-bottom:5px;">
           <i class="fa-solid fa-bell"></i> Administration
         </strong>
-        <div id="Administration withdraw Notice"></div>
+<div id="withdraw-admin-notice"></div>
       </div>
     ` : ''}
 
@@ -7696,9 +7702,6 @@ async function adminSavePlatformSettings() {
         alert("Settings update failed: " + error.message);
     }
 }
-
-
-
 </script>
 </body>
 </html>
