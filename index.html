@@ -2428,7 +2428,6 @@ realtimeTest.subscribe((status) => {
 async function loadCustomerVipStatus(userId = null) {
     
 try {
-let customerVipRealtimeChannel = null;       
  // Agar userId nahi mili to logged-in user se hasil karein
         if (!userId) {
             const { data: authData, error: authError } =
@@ -2751,7 +2750,7 @@ async function loadAdminVipOverview() {
 let adminVipRealtimeChannel = null;
 
 function startAdminVipRealtime() {
-    if (adminVipRealtimeChannel) return;
+    if (!sb || adminVipRealtimeChannel) return;
 
     adminVipRealtimeChannel = sb
         .channel("admin-vip-live-updates")
@@ -2763,16 +2762,20 @@ function startAdminVipRealtime() {
                 table: "vip_memberships"
             },
             async () => {
-                await loadAdminVipOverview();
-                await refreshAdminVipDisplayCache();
-                await loadCustomerProfiles();
+                try {
+                    await Promise.all([
+                        loadAdminVipOverview(),
+                        refreshAdminVipDisplayCache()
+                    ]);
+                } catch (error) {
+                    console.error("Admin VIP realtime refresh error:", error);
+                }
             }
         )
         .subscribe((status) => {
             console.log("Admin VIP realtime:", status);
         });
 }
-
 function stopAdminVipRealtime() {
     if (!adminVipRealtimeChannel) return;
 
