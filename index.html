@@ -2425,10 +2425,10 @@ realtimeTest.subscribe((status) => {
 
 // CUSTOMER VIP DISPLAY - READ ONLY
 
+// CUSTOMER VIP DISPLAY - READ ONLY
+
 async function loadCustomerVipStatus(userId = null) {
-    
-try {
- // Agar userId nahi mili to logged-in user se hasil karein
+    try {
         if (!userId) {
             const { data: authData, error: authError } =
                 await sb.auth.getUser();
@@ -2460,36 +2460,34 @@ try {
             return;
         }
 
-const level = String(data?.vip_level || "Regular").trim();
-        const active = data?.is_active === true;
+        // Record missing ho to existing VIP status overwrite na karein
+        if (!data) {
+            console.warn("VIP membership record not found. Existing status preserved.");
+            return;
+        }
 
-        // Local customer object update
+        const level = String(data.vip_level || "Regular").trim();
+        const active = data.is_active === true;
+
         const customer = state.users?.find(
             u => String(u.id || u.user_id) === String(userId)
         );
 
-     if (customer) {
-    customer.vipLevel = level;
-    customer.vipActive = active;
+        if (customer) {
+            customer.vipLevel = level;
+            customer.vipActive = active;
+            customer.tier = level === "Regular"
+                ? "Regular Account"
+                : level;
 
-    customer.tier = level === "Regular"
-        ? "Regular Account"
-        : level;
+            customer.totalTasks = getCustomerTaskLimit(customer);
+        }
 
-    customer.totalTasks = getCustomerTaskLimit(customer);
-}
-
-        // Direct customer page display update
         const levelEl = document.getElementById("vip-customer-level");
         const statusEl = document.getElementById("vip-customer-status");
 
-        if (levelEl) {
-            levelEl.textContent = level;
-        }
-
-        if (statusEl) {
-            statusEl.textContent = active ? "Active" : "Inactive";
-        }
+        if (levelEl) levelEl.textContent = level;
+        if (statusEl) statusEl.textContent = active ? "Active" : "Inactive";
 
         console.log("VIP status loaded:", level, active);
 
