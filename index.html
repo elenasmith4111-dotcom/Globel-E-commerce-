@@ -3483,9 +3483,12 @@ totalTasks: getCustomerTaskLimit({
     return;
   }
 
+
+
   // Customer session: load own profile and calculate live balance from wallet ledger.
   const loadMyProfile = async () => {
-    const { data, error } = await sb
+  
+const { data, error } = await sb
       .from("profiles")
       .select("id,email,role,display_name,phone,metadata")
       .eq("id", user.id)
@@ -3553,12 +3556,17 @@ if (vipError) {
     return;
 }
 
+if (!vipData) {
+    console.warn("VIP membership row not found; preserving current status.");
+}
+
 const freshVipLevel = String(
-    vipData?.vip_level || "Regular"
+    vipData?.vip_level ?? latestRecord.vipLevel ?? "Regular"
 ).trim();
 
-const freshVipActive = vipData?.is_active === true;
-
+const freshVipActive = vipData
+    ? vipData.is_active === true
+    : latestRecord.vipActive === true;
 const vipLimit = getCustomerTaskLimit({
     vipLevel: freshVipLevel,
     vipActive: freshVipActive
@@ -3630,31 +3638,61 @@ const record = makeUserRecord({
     state.activeUserId = user.id;
     state.customerLoggedIn = true;
 
-    if (typeof syncLiveTransactionsFromSupabase === "function") {
-      await syncLiveTransactionsFromSupabase();
-    }
+  
+applyRouting();
+renderAll();
+setBackendStatus(true);
 
-    applyRouting();
-    renderAll();
-    setBackendStatus(true);
-  };
+// Transactions ko dashboard show hone ke baad load karein
+if (typeof syncLiveTransactionsFromSupabase === "function") {
+    setTimeout(() => {
+        syncLiveTransactionsFromSupabase()
+            .then(() => {
+                if (state.customerLoggedIn) renderAll();
+            })
+            .catch(error => {
+                console.warn("Background transactions load:", error);
+            });
+    }, 0);
+}
+  }; // loadMyProfile function yahan close hoga
 
-  await loadMyProfile();
-  profileChannel = sb.channel("customer-profile-wallet-" + user.id)
-    .on("postgres_changes", {
-      event: "*", schema: "public", table: "profiles", filter: "id=eq." + user.id
-    }, loadMyProfile)
-    .on("postgres_changes", {
-      event: "*", schema: "public", table: "wallet_ledger", filter: "user_id=eq." + user.id
-    }, loadMyProfile)
-.on("postgres_changes", {
+  let customerProfileReloadTimer = null;
+
+  function scheduleCustomerProfileReload() {
+    clearTimeout(customerProfileReloadTimer);
+
+    customerProfileReloadTimer = setTimeout(() => {
+      loadMyProfile().catch(error => {
+        console.error("Customer profile realtime refresh:", error);
+      });
+    }, 300);
+  }
+
+  
+profileChannel = sb.channel("customer-profile-wallet-" + user.id)
+  .on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "profiles",
+    filter: "id=eq." + user.id
+  }, scheduleCustomerProfileReload)
+
+  .on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "wallet_ledger",
+    filter: "user_id=eq." + user.id
+  }, scheduleCustomerProfileReload)
+
+  .on("postgres_changes", {
     event: "*",
     schema: "public",
     table: "vip_memberships",
     filter: "user_id=eq." + user.id
-}, loadMyProfile)   
- .subscribe();
-}
+  }, scheduleCustomerProfileReload)
+
+  .subscribe();
 // ================= SAVE DATA TO SUPABASE =================
 
 async function pushToBackend() {
