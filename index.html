@@ -2476,53 +2476,60 @@ const level = String(data?.vip_level || "Regular").trim();
     } catch (err) {
         console.error("VIP loading failed:", err);
     }
-}async function openCustomerVipGrabbing() {
-    const { data: authData, error: authError } = await sb.auth.getUser();
-
-    if (authError || !authData?.user) {
-        alert("Please login first.");
-        return;
-    }
-
-    const userId = authData.user.id;
-
-    const { data, error } = await sb
-        .from("vip_memberships")
-        .select("vip_level, is_active")
-        .eq("user_id", userId)
-        .maybeSingle();
-
-    if (error) {
-        alert("Unable to verify VIP membership. Please try again.");
-        console.error(error);
-        return;
-    }
-
-    const level = String(data?.vip_level || "").trim().toUpperCase();
-
-    if (
-        data?.is_active !== true ||
-        !["VIP", "VIP 2", "VIP 3"].includes(level)
-    ) {
-        alert("Your VIP membership is not active.");
-        return;
-    }
-
-    // Update current customer VIP status
-    const customer = state.users.find(
-        u => String(u.id) === String(userId)
-    );
-
-    if (customer) {
-        customer.vipLevel = level === "VIP" ? "VIP" : level;
-        customer.vipActive = true;
-        customer.tier = customer.vipLevel;
-        customer.totalTasks = getCustomerTaskLimit(customer);
-    }
-
-    renderAll();
-    switchCustPage("grabbing");
 }
+async function openCustomerVipGrabbing() {
+    try {
+        const { data: authData, error: authError } =
+            await sb.auth.getUser();
+
+        if (authError || !authData?.user?.id) {
+            alert("Please login again.");
+            return;
+        }
+
+        const userId = authData.user.id;
+
+        const { data, error } = await sb
+            .from("vip_memberships")
+            .select("vip_level, is_active")
+            .eq("user_id", userId)
+            .maybeSingle();
+
+        if (error) throw error;
+
+        const active = data?.is_active === true;
+        const level = String(data?.vip_level || "Regular").trim();
+
+        if (
+            !active ||
+            !["VIP", "VIP 1", "VIP 2", "VIP 3"].includes(level.toUpperCase())
+        ) {
+            alert("Your VIP membership is not active.");
+            return;
+        }
+
+        const customer = (state.users || []).find(
+            u => String(u.id) === String(userId)
+        );
+
+        if (customer) {
+            customer.vipLevel = level;
+            customer.vipActive = true;
+            customer.tier = level;
+            customer.totalTasks = getCustomerTaskLimit(customer);
+        }
+
+        renderAll();
+
+        switchCustPage("grabbing");
+
+    } catch (err) {
+        console.error("Open VIP grabbing error:", err);
+        alert("Could not load VIP membership.");
+    }
+}
+
+window.openCustomerVipGrabbing = openCustomerVipGrabbing;
 let customerVipRealtimeChannel = null;
 async function startCustomerVipRealtime() {
     if (!sb) return;
@@ -4148,7 +4155,16 @@ function getDemoCommissionForUser(u) {
 
 function renderAll() {
   const u = getActiveUser();
-  // Calculate task limit from the verified VIP membership
+const vipStatusElement = document.getElementById("grab-account-status");
+
+if (vipStatusElement) {
+    vipStatusElement.innerText =
+        u.vipActive === true
+            ? `${u.vipLevel} / Active`
+            : "Regular / Active";
+} 
+
+ // Calculate task limit from the verified VIP membership
   u.totalTasks = getCustomerTaskLimit(u);  
 const luckyOrderSlot = null;
   const nextTaskNumber = Number(u.completedTasks || 0) + 1;
