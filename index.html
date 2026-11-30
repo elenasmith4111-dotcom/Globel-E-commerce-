@@ -4710,14 +4710,12 @@ async function grabOrder() {
   tier = membership?.is_active === true
     ? membership.vip_level
     : "Regular Account";
-
-  u.vipLevel = tier;
-  u.tier = tier;
-
 u.vipActive = membership?.is_active === true;
 u.vipLevel = tier;
 u.tier = tier;
 
+const vipTaskLimit = getCustomerTaskLimit(u);
+u.totalTasks = vipTaskLimit;
 const vipTaskLimit = getCustomerTaskLimit(u);
 u.totalTasks = vipTaskLimit;
 
@@ -5889,8 +5887,6 @@ u.vipLevel = membership?.is_active === true
   ? String(membership.vip_level || "Regular").trim()
   : "Regular";
 
-u.vipActive = membership?.is_active === true;
-u.totalTasks = getCustomerTaskLimit(u);
 
 // Stop when the customer's daily task limit is reached
 if (Number(u.completedTasks || 0) >= u.totalTasks) {
