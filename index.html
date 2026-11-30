@@ -3889,8 +3889,7 @@ function isAdminPath() {
   );
 }
 async function userSetVipLevel(userId, level) {
-    const allowedLevels = ["Regular", "VIP", "VIP 2", "VIP 3"];
-
+const allowedLevels = ["Regular", "VIP", "VIP 1", "VIP 2", "VIP 3"];
     if (!allowedLevels.includes(level)) {
         alert("Invalid VIP membership.");
         return;
@@ -3932,21 +3931,23 @@ async function userSetVipLevel(userId, level) {
 
         if (profileError) throw profileError;
 
-        const nextMeta = {
-            ...(profileRow?.metadata || {}),
-            vipLevel: level,
-            vipActive: isActive
-        };
+const nextMeta = {
+    ...(profileRow?.metadata || {}),
+    vipLevel: level,
+    vipActive: isActive,
+    totalTasks: isActive
+        ? (level === "VIP 2" ? 4 : level === "VIP 3" ? 3 : 5)
+        : 25
+};
 
-        if (membershipChanged) {
-            nextMeta.completedTasks = 0;
-            nextMeta.tasksCompleted = 0;
-            nextMeta.todayEarn = 0;
-            nextMeta.todayCommission = 0;
-            nextMeta.productRevealed = false;
-            nextMeta.pendingTaskCommission = null;
-        }
-
+if (membershipChanged) {
+    nextMeta.completedTasks = 0;
+    nextMeta.tasksCompleted = 0;
+    nextMeta.todayEarn = 0;
+    nextMeta.todayCommission = 0;
+    nextMeta.productRevealed = false;
+    nextMeta.pendingTaskCommission = null;
+}
         delete nextMeta.balance;
         delete nextMeta.id;
         delete nextMeta.email;
@@ -3963,25 +3964,25 @@ async function userSetVipLevel(userId, level) {
             u => String(u.id) === String(userId)
         );
 
-        if (customer) {
-            customer.vipLevel = level;
-            customer.vipActive = isActive;
-            customer.tier = level === "Regular"
-                ? "Regular Account"
-                : level;
+     if (customer) {
+    customer.vipLevel = level;
+    customer.vipActive = isActive;
+    customer.tier = level === "Regular"
+        ? "Regular Account"
+        : level;
 
-            customer.totalTasks = getCustomerTaskLimit(customer);
+    customer.totalTasks = getCustomerTaskLimit(customer);
 
-            if (membershipChanged) {
-                customer.completedTasks = 0;
-                customer.tasksCompleted = 0;
-                customer.todayEarn = 0;
-                customer.todayCommission = 0;
-                customer.productRevealed = false;
-                customer.pendingTaskCommission = null;
-            }
-        }
-
+    if (membershipChanged) {
+        customer.completedTasks = 0;
+        customer.tasksCompleted = 0;
+        customer.todayEarn = 0;
+        customer.todayCommission = 0;
+        customer.productRevealed = false;
+        customer.pendingTaskCommission = null;
+        customer._taskSyncUntil = 0;
+    }
+}
         renderAll();
 
         if (typeof renderAdminUserLines === "function") {
@@ -4054,20 +4055,21 @@ function buildWhatsappHref(raw) {
   const digits = String(raw || "").replace(/[^0-9]/g, "");
   return digits ? "https://wa.me/" + digits : "https://wa.me/";
 }
-
 function getCustomerTaskLimit(user) {
-    const level = String(user?.vipLevel || "Regular").trim().toUpperCase();
+    const level = String(
+        user?.vipLevel || "Regular"
+    ).trim().toUpperCase();
+
     const active = user?.vipActive === true;
 
     if (!active) return 25;
 
-    if (level === "VIP") return 5;
+    if (level === "VIP" || level === "VIP 1") return 5;
     if (level === "VIP 2") return 4;
     if (level === "VIP 3") return 3;
 
     return 25;
 }
-
 function applyRouting() {
   const isAdmin = isAdminPath();
   const adminOuter = document.getElementById('admin-outer');
