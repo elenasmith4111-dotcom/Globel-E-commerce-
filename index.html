@@ -2425,7 +2425,6 @@ realtimeTest.subscribe((status) => {
 
 // CUSTOMER VIP DISPLAY - READ ONLY
 
-// CUSTOMER VIP DISPLAY - READ ONLY
 
 async function loadCustomerVipStatus(userId = null) {
     try {
@@ -6627,13 +6626,24 @@ if (u.withdrawBlocked) {
   `;
 }
 
-function copyTrc20Addr() {
+async function copyTrc20Addr() {
   const addr = getResolvedTrc20Address();
-  if (!addr) return;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(addr).catch(() => {});
+  if (!addr) {
+    alert("TRC20 address not found.");
+    return;
   }
-  alert("TRC20 Address Copied!");
+
+  try {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error("Clipboard is not supported in this browser.");
+    }
+
+    await navigator.clipboard.writeText(addr);
+    alert("TRC20 Address Copied!");
+  } catch (err) {
+    console.error("Clipboard error:", err);
+    alert("Address copy nahi hua. Please manually copy karein.");
+  }
 }
 async function syncLiveTransactionsFromSupabase() {
   if (typeof sb === "undefined" || !sb) return;
@@ -6717,16 +6727,22 @@ async function syncLiveTransactionsFromSupabase() {
         });
       });
     }
+    if (!depErr && !wdErr) {
+      state.txHistory = merged.sort(
+        (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)
+      );
 
-    if (merged.length > 0) {
-      state.txHistory = merged.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
       (state.users || []).forEach(u => {
-        u.transactions = state.txHistory.filter(t => t.userId === u.id);
+        u.transactions = state.txHistory.filter(
+          t => String(t.userId) === String(u.id)
+        );
       });
     }
-  } catch (_) {}
-}
 
+  } catch (error) {
+    console.error("Live transactions sync error:", error);
+  }
+}
 async function confirmPaid() {
   const u = getActiveUser();
   if (!u || !u.id || !pendingDepositAmt || pendingDepositAmt <= 0) {
@@ -6783,53 +6799,64 @@ async function confirmPaid() {
     renderAdminTxLists();
     alert("Deposit request submitted.");
     closeModal();
-  } catch (err) {
+   } catch (err) {
     console.error("Deposit request error:", err);
-    u.transactions = u.transactions || [];
-    u.transactions.unshift(localTx);
-    state.txHistory.unshift(localTx);
-    if (typeof saveState === "function") saveState();
-    renderAdminTxLists();
-    alert("Deposit request submitted.");
-    closeModal();
+    alert("Deposit request could not be submitted: " + (err.message || "Unknown error"));
+    return;
   }
 }
 
 async function submitWithdraw() {
   const u = getActiveUser();
-  const completed = Number(u.completedTasks ?? u.tasksCompleted ?? 0);
-  const requiredTasks = Number(u.totalTasks || 25);
+  if (!u) return;
 
+  // Account aur Admin restrictions
   if (u.accountStatus !== "Active") {
     alert(`Withdrawal blocked: Account is ${u.accountStatus}.`);
     return;
   }
 
-  if (Boolean(u.withdrawBlocked || u.wdBlock)) {
-    alert("Your withdraw is restricted. Please contact with customer service.");
+if (Boolean(u.withdrawBlocked || u.wdBlock)) {
+  alert("Your withdrawal is restricted by verification. Please contact customer service.");
+  return;
+}
+
+  // Required tasks: VIP ke liye u.totalTasks, warna default 25
+  const completed = Number(u.completedTasks ?? u.tasksCompleted ?? 0);
+  const requiredTasks = Number(u.totalTasks || 25);
+
+  if (
+    !Number.isFinite(completed) ||
+    !Number.isFinite(requiredTasks) ||
+    completed < requiredTasks
+  ) {
+    alert(
+      `Withdrawal blocked! Please complete ${requiredTasks} tasks first (${completed}/${requiredTasks} completed).`
+    );
     return;
   }
 
-  if (completed < requiredTasks) {
-    alert(`Please complete ${requiredTasks} tasks before withdraw (${completed}/${requiredTasks} completed).`);
-    return;
-  }
-
-  const amt = parseFloat(document.getElementById('wd-amt-input').value);
-  const wdPass = document.getElementById('wd-pass-input').value;
+  const amt = parseFloat(
+    document.getElementById("wd-amt-input").value
+  );
+  const wdPass = document.getElementById("wd-pass-input").value;
 
   if (u.withdrawPassword && wdPass !== u.withdrawPassword) {
     alert("Incorrect Withdraw Password!");
     return;
   }
 
-  if (!amt || amt <= 0 || amt > Number(u.balance || 0)) {
+  if (!Number.isFinite(amt) || amt <= 0 || amt > Number(u.balance || 0)) {
     alert("Invalid or insufficient balance.");
     return;
   }
 
+  if (typeof sb === "undefined" || !sb) {
+    alert("Database connection is unavailable. Please try again.");
+    return;
+  }
+
   const nowStamp = Date.now();
-  const nowLabel = new Date(nowStamp).toLocaleString();
   const wdTrcAddr = String(
     u.trc20Address ||
     u.boundWallet ||
@@ -6837,24 +6864,23 @@ async function submitWithdraw() {
     ""
   ).trim();
 
-  const txObj = {
-    id: nowStamp,
-    userId: u.id,
-    user: u.name,
-    type: "Withdraw",
-    amount: amt,
-    trc20Address: wdTrcAddr,
-    status: "Pending",
-    time: nowLabel,
-    createdAt: nowStamp
-  };
+  let holdApplied = false;
 
   try {
-    const updatedBal = await creditLedgerEntry(u.id, -Math.abs(amt), "withdraw_hold");
+    // Pehle withdrawal amount hold/deduct karein
+    const updatedBal = await creditLedgerEntry(
+      u.id,
+      -Math.abs(amt),
+      "withdraw_hold"
+    );
+
+    holdApplied = true;
+
     if (Number.isFinite(Number(updatedBal))) {
       u.balance = Number(updatedBal);
     }
 
+    // Withdrawal request database mein save karein
     const { data: wdRow, error: wdErr } = await sb
       .from("withdraw_requests")
       .insert({
@@ -6865,25 +6891,70 @@ async function submitWithdraw() {
       .select()
       .single();
 
-    if (!wdErr && wdRow?.id) {
-      txObj.id = wdRow.id;
-      txObj.trc20Address = String(wdRow.trc20_address || wdRow.wallet_address || wdTrcAddr).trim();
-      if (wdRow.created_at) {
-        txObj.time = new Date(wdRow.created_at).toLocaleString();
-        txObj.createdAt = new Date(wdRow.created_at).getTime();
+    // Request save nahi hui to balance refund karein
+    if (wdErr || !wdRow?.id) {
+      if (holdApplied) {
+        try {
+          const refundedBal = await creditLedgerEntry(
+            u.id,
+            Math.abs(amt),
+            "withdraw_hold_refund"
+          );
+
+          if (Number.isFinite(Number(refundedBal))) {
+            u.balance = Number(refundedBal);
+          }
+
+          holdApplied = false;
+        } catch (refundErr) {
+          console.error("Withdrawal refund error:", refundErr);
+          alert(
+            "Withdrawal request failed and automatic refund also failed. Please contact admin immediately."
+          );
+          return;
+        }
       }
+
+      throw wdErr || new Error("Withdrawal request was not saved.");
     }
+
+    // Successful request ko transaction history mein show karein
+    const txObj = {
+      id: wdRow.id,
+      userId: u.id,
+      user: u.name,
+      type: "Withdraw",
+      amount: amt,
+      trc20Address: String(
+        wdRow.trc20_address ||
+        wdRow.wallet_address ||
+        wdTrcAddr
+      ).trim(),
+      status: "Pending",
+      time: wdRow.created_at
+        ? new Date(wdRow.created_at).toLocaleString()
+        : new Date(nowStamp).toLocaleString(),
+      createdAt: wdRow.created_at
+        ? new Date(wdRow.created_at).getTime()
+        : nowStamp
+    };
 
     u.transactions = u.transactions || [];
     u.transactions.unshift(txObj);
+
+    state.txHistory = state.txHistory || [];
     state.txHistory.unshift(txObj);
 
     renderAll();
     alert("Withdrawal submitted live! Waiting for Admin approval.");
     closeModal();
+
   } catch (err) {
     console.error("Withdraw error:", err);
-    alert(err.message || "Could not submit withdrawal.");
+    alert(
+      "Could not submit withdrawal: " +
+      (err.message || "Unknown error")
+    );
   }
 }
 async function decideAdminTx(id, decision) {
@@ -6950,15 +7021,7 @@ async function decideAdminTx(id, decision) {
   }
 }
 
-    function saveBind() {
-      const u = getActiveUser();
-      const t = document.getElementById('bind-type').value;
-      const v = document.getElementById('bind-val').value.trim();
-      if (!v) return;
-      u.boundWallet = `${t}: ${v.slice(0, 12)}...`;
-      saveState();
-      closeModal();
-    }
+  
 
     function closeModal() {
       document.getElementById('modal-overlay').style.display = 'none';
@@ -7425,14 +7488,11 @@ async function addAdminLuckyOrder(slot) {
   alert("Lucky Order added successfully!");
   await renderAdminOrderManagement();
 }
+
 async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "") {
   const usr = (state.users || []).find(u => u.id === userId);
   if (!usr || typeof sb === "undefined" || !sb) return;
 
-  // Local state update
-  Object.assign(usr, patchObj);
-
-  // Supabase profiles row fetch & merge metadata
   const { data: row, error: fetchErr } = await sb
     .from("profiles")
     .select("display_name, phone, metadata")
@@ -7449,16 +7509,17 @@ async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "
     ...(row?.metadata || {}),
     ...patchObj
   };
+
   delete nextMeta.balance;
   delete nextMeta.id;
   delete nextMeta.email;
-  delete nextMeta.loginPassword; // plain login password metadata mein save na karein
+  delete nextMeta.loginPassword;
 
   const { error: updErr } = await sb
     .from("profiles")
     .update({
-      display_name: usr.name || row?.display_name || "",
-      phone: usr.phone || row?.phone || "",
+      display_name: patchObj.name ?? row?.display_name ?? "",
+      phone: patchObj.phone ?? row?.phone ?? "",
       metadata: nextMeta
     })
     .eq("id", userId);
@@ -7469,12 +7530,15 @@ async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "
     return;
   }
 
-  // Agar admin ne naya Login Password diya hai to Supabase Auth password bhi update karein
+  // Database update successful hone ke baad local state update
+  Object.assign(usr, patchObj);
+
   if (newLoginPassword && newLoginPassword.trim().length >= 6) {
     const { error: pwErr } = await sb.rpc("admin_update_user_password", {
       target_user_id: userId,
       new_password: newLoginPassword.trim()
     });
+
     if (pwErr) {
       console.error("Login password reset error:", pwErr);
       alert("Login password update failed: " + pwErr.message);
@@ -7484,8 +7548,6 @@ async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "
 
   if (typeof renderAll === "function") renderAll();
 }
-
-  
 async function onAdminStatusChange(userId, newStatus) {
   await adminUpdateCustomerProfile(userId, { status: newStatus });
 }
