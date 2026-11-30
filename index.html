@@ -2580,13 +2580,11 @@ loadCustomerVipStatus(session.user.id);
         }
     }, 0);
 });
-
 // ADMIN VIP OVERVIEW - READ ONLY
 async function loadAdminVipOverview() {
     const container = document.getElementById("admin-vip-list");
     if (!container || !sb) return;
 
-    // Verify current logged-in user
     const { data: authData, error: authError } =
         await sb.auth.getUser();
 
@@ -2595,7 +2593,6 @@ async function loadAdminVipOverview() {
         return;
     }
 
-    // Verify admin role from profiles table
     const { data: profile, error: roleError } = await sb
         .from("profiles")
         .select("role")
@@ -2607,7 +2604,6 @@ async function loadAdminVipOverview() {
         return;
     }
 
-    // Fetch VIP overview
     const { data, error } = await sb
         .from("vip_memberships")
         .select("user_id, vip_level, is_active, updated_at")
@@ -2624,34 +2620,99 @@ async function loadAdminVipOverview() {
         return;
     }
 
+    // Fetch customer progress from profiles
+    const userIds = data.map(item => item.user_id);
+
+    const { data: profiles, error: profilesError } = await sb
+        .from("profiles")
+        .select("id, display_name, email, metadata")
+        .in("id", userIds);
+
+    if (profilesError) {
+        console.error("Customer progress load error:", profilesError);
+    }
+
+    const profileMap = new Map(
+        (profiles || []).map(p => [String(p.id), p])
+    );
+
     container.replaceChildren();
 
     data.forEach(item => {
+        const customerProfile = profileMap.get(String(item.user_id));
+        const meta = customerProfile?.metadata || {};
+
+        const level = String(item.vip_level || "Regular").trim();
+        const active = item.is_active === true;
+
+        let taskLimit = 25;
+
+        if (active) {
+            const normalized = level.toUpperCase();
+
+            if (normalized === "VIP" || normalized === "VIP 1") {
+                taskLimit = 5;
+            } else if (normalized === "VIP 2") {
+                taskLimit = 4;
+            } else if (normalized === "VIP 3") {
+                taskLimit = 3;
+            }
+        }
+
+        const completed = Math.min(
+            taskLimit,
+            Number(meta.completedTasks || meta.tasksCompleted || 0)
+        );
+
+        const remaining = Math.max(0, taskLimit - completed);
+        const todayEarn = Number(meta.todayEarn || meta.todayCommission || 0);
+
         const card = document.createElement("div");
 
         card.style.cssText = `
-            padding:10px;
+            padding:12px;
             margin:8px 0;
             background:#263247;
             border-radius:8px;
         `;
 
-        const level = document.createElement("strong");
-        level.textContent = item.vip_level || "Regular";
+        const name = document.createElement("strong");
+        name.textContent =
+            customerProfile?.display_name ||
+            customerProfile?.email ||
+            "Customer";
+
+        const levelEl = document.createElement("div");
+        levelEl.textContent = "Membership: " + level;
 
         const status = document.createElement("div");
-        status.textContent = item.is_active
-            ? "Active"
-            : "Inactive";
+        status.textContent = active ? "Status: Active" : "Status: Inactive";
+
+        const tasks = document.createElement("div");
+        tasks.textContent = `Tasks: ${completed}/${taskLimit}`;
+
+        const rem = document.createElement("div");
+        rem.textContent = `Remaining Tasks: ${remaining}`;
+
+        const earnings = document.createElement("div");
+        earnings.textContent = `Today's Earn: $${todayEarn.toFixed(2)}`;
 
         const id = document.createElement("small");
         id.textContent = "Customer ID: " + item.user_id;
 
-        card.append(level, status, id);
+        card.append(
+            name,
+            levelEl,
+            status,
+            tasks,
+            rem,
+            earnings,
+            id
+        );
+
         container.appendChild(card);
     });
 }
-
 // ADMIN VIP REALTIME REFRESH
 let adminVipRealtimeChannel = null;
 
