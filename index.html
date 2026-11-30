@@ -2746,6 +2746,7 @@ async function loadAdminVipOverview() {
         container.appendChild(card);
     });
 }
+
 // ADMIN VIP REALTIME REFRESH
 let adminVipRealtimeChannel = null;
 
@@ -2761,9 +2762,10 @@ function startAdminVipRealtime() {
                 schema: "public",
                 table: "vip_memberships"
             },
-            () => {
-                loadAdminVipOverview();
-                refreshAdminVipDisplayCache();
+            async () => {
+                await loadAdminVipOverview();
+                await refreshAdminVipDisplayCache();
+                await loadCustomerProfiles();
             }
         )
         .subscribe((status) => {
@@ -3348,7 +3350,24 @@ async function startRealtimeSyncImpl() {
         setBackendStatus(false);
         return;
       }
+const { data: vipRows, error: vipError } = await sb
+    .from("vip_memberships")
+    .select("user_id, vip_level, is_active");
 
+if (vipError) {
+    console.error("Admin VIP memberships error:", vipError);
+    return;
+}
+
+const vipMap = Object.fromEntries(
+    (vipRows || []).map(v => [
+        String(v.user_id),
+        {
+            vipLevel: v.vip_level,
+            vipActive: v.is_active === true
+        }
+    ])
+);
       const { data: ledger, error: ledgerError } = await sb
         .from("wallet_ledger")
         .select("user_id,amount");
@@ -3380,7 +3399,16 @@ async function startRealtimeSyncImpl() {
           name: row.display_name || row.metadata?.name || prevUser.name || "",
           phone: row.phone || row.metadata?.phone || prevUser.phone || "",
           email: row.email || prevUser.email || "",
-          balance: lockedBal
+vipLevel: vipMap[String(row.id)]?.vipLevel || "Regular",
+vipActive: vipMap[String(row.id)]?.vipActive || false,
+tier: vipMap[String(row.id)]?.vipActive
+    ? vipMap[String(row.id)].vipLevel
+    : "Regular Account",
+totalTasks: getCustomerTaskLimit({
+    vipLevel: vipMap[String(row.id)]?.vipLevel || "Regular",
+    vipActive: vipMap[String(row.id)]?.vipActive === true
+}),         
+ balance: lockedBal
         });
       });
 
@@ -3513,30 +3541,88 @@ const incomingTodayEarn = Number(
 const currentTodayEarn = Number(
   latestRecord.todayEarn ?? latestRecord.todayCommission ?? 0
 );
-const membershipLevel = String(
-    latestRecord.vipLevel || "Regular"
+
+const { data: vipData, error: vipError } = await sb
+    .from("vip_memberships")
+    .select("vip_level, is_active")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+if (vipError) {
+    console.error("VIP membership load error:", vipError);
+    setBackendStatus(false);
+    return;
+}
+
+const freshVipLevel = String(
+    vipData?.vip_level || "Regular"
 ).trim();
 
-const membershipActive = latestRecord.vipActive === true;
+const freshVipActive = vipData?.is_active === true;
 
 const vipLimit = getCustomerTaskLimit({
-    vipLevel: membershipLevel,
-    vipActive: membershipActive
+    vipLevel: freshVipLevel,
+    vipActive: freshVipActive
 });
+
+const membershipChanged =
+    String(latestRecord.vipLevel || "Regular").trim() !== freshVipLevel ||
+    (latestRecord.vipActive === true) !== freshVipActive;
+
+const keepRecentTaskState =
+    !membershipChanged &&
+    Boolean(latestRecord._taskSyncUntil) &&
+    Date.now() < Number(latestRecord._taskSyncUntil);
+
 const record = makeUserRecord({
-  ...latestRecord,
-  ...(data.metadata || {}),
-  id: user.id,
-  name: data.display_name || data.metadata?.name || latestRecord.name || "",
-  phone: data.phone || data.metadata?.phone || latestRecord.phone || "",
-  email: data.email || user.email || latestRecord.email || "",
-  balance: Number(balance),
- completedTasks: Math.min(
-    vipLimit,
-    keepRecentTaskState
-        ? Math.max(incomingCompleted, currentCompleted)
-        : incomingCompleted
-),
+    ...latestRecord,
+    ...(data.metadata || {}),
+
+    id: user.id,
+    name: data.display_name || data.metadata?.name || latestRecord.name || "",
+    phone: data.phone || data.metadata?.phone || latestRecord.phone || "",
+    email: data.email || user.email || latestRecord.email || "",
+    balance: Number(balance),
+
+    // VIP membership details
+    vipLevel: freshVipLevel,
+    vipActive: freshVipActive,
+    tier: freshVipActive ? freshVipLevel : "Regular Account",
+
+    // VIP task limit and progress
+    completedTasks: membershipChanged
+        ? 0
+        : Math.min(
+            vipLimit,
+            keepRecentTaskState
+                ? Math.max(incomingCompleted, currentCompleted)
+                : incomingCompleted
+        ),
+
+    totalTasks: vipLimit,
+
+    // Today's earning
+    todayEarn: membershipChanged
+        ? 0
+        : (
+            keepRecentTaskState
+                ? Math.max(incomingTodayEarn, currentTodayEarn)
+                : incomingTodayEarn
+        ),
+
+    todayCommission: membershipChanged
+        ? 0
+        : (
+            keepRecentTaskState
+                ? Math.max(incomingTodayEarn, currentTodayEarn)
+                : incomingTodayEarn
+        ),
+
+    _taskSyncUntil: membershipChanged
+        ? 0
+        : (latestRecord._taskSyncUntil || 0)
+});
+
 totalTasks: vipLimit,
   todayEarn: keepRecentTaskState
     ? Math.max(incomingTodayEarn, currentTodayEarn)
@@ -3567,7 +3653,13 @@ totalTasks: vipLimit,
     .on("postgres_changes", {
       event: "*", schema: "public", table: "wallet_ledger", filter: "user_id=eq." + user.id
     }, loadMyProfile)
-    .subscribe();
+.on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "vip_memberships",
+    filter: "user_id=eq." + user.id
+}, loadMyProfile)   
+ .subscribe();
 }
 // ================= SAVE DATA TO SUPABASE =================
 
