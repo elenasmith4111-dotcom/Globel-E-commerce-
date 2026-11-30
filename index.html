@@ -2057,9 +2057,24 @@ html body #customer-outer #cust-auth-screen .btn-primary {
               </div>
             </div>
 
-          <!-- VIP STATUS CARD (DISPLAY ONLY) -->
-<div id="vip-customer-card" onclick="openCustomerVipGrabbing()" style=" style="
-    margin:12px 0;
+        
+  <div class="action-3-grid">
+              <div class="action-box" onclick="openCustModal('deposit1')">
+                <i class="fa-solid fa-circle-arrow-down" style="color:#059669; font-size:20px; margin-bottom:4px;"></i>
+                <h4 style="font-size:12px;" data-i18n="deposit">Deposit</h4>
+              </div>
+              <div class="action-box" onclick="openCustModal('withdraw')">
+                <i class="fa-solid fa-circle-arrow-up" style="color:#4f46e5; font-size:20px; margin-bottom:4px;"></i>
+                <h4 style="font-size:12px;" data-i18n="withdraw">Withdraw</h4>
+              </div>
+              <div class="action-box" onclick="openCustModal('history')">
+                <i class="fa-solid fa-clock-rotate-left" style="color:#d97706; font-size:20px; margin-bottom:4px;"></i>
+                <h4 style="font-size:12px;" data-i18n="history">History</h4>
+              </div>
+            </div>
+  <!-- VIP STATUS CARD (DISPLAY ONLY) -->
+<div id="vip-customer-card" onclick="openCustomerVipGrabbing()" style="  
+  margin:12px 0;
     padding:14px;
     border-radius:14px;
     background:linear-gradient(135deg,#1e293b,#334155);
@@ -2079,21 +2094,6 @@ html body #customer-outer #cust-auth-screen .btn-primary {
         margin-top:6px;
     ">Checking status...</div>
 </div>
-  <div class="action-3-grid">
-              <div class="action-box" onclick="openCustModal('deposit1')">
-                <i class="fa-solid fa-circle-arrow-down" style="color:#059669; font-size:20px; margin-bottom:4px;"></i>
-                <h4 style="font-size:12px;" data-i18n="deposit">Deposit</h4>
-              </div>
-              <div class="action-box" onclick="openCustModal('withdraw')">
-                <i class="fa-solid fa-circle-arrow-up" style="color:#4f46e5; font-size:20px; margin-bottom:4px;"></i>
-                <h4 style="font-size:12px;" data-i18n="withdraw">Withdraw</h4>
-              </div>
-              <div class="action-box" onclick="openCustModal('history')">
-                <i class="fa-solid fa-clock-rotate-left" style="color:#d97706; font-size:20px; margin-bottom:4px;"></i>
-                <h4 style="font-size:12px;" data-i18n="history">History</h4>
-              </div>
-            </div>
-
             <!-- UNIFIED CARD: BIND WALLET / BANK + ACCOUNT SETTINGS + CENTERED LOGOUT -->
             <div class="profile-unified-card">
               <div class="profile-unified-row" onclick="openCustModal('bindWallet')">
@@ -3774,57 +3774,49 @@ function isAdminPath() {
   );
 }
 
-
 async function userSetVipLevel(userId, level) {
-  const allowedLevels = ["Regular", "VIP", "VIP 2", "VIP 3"];
+    const allowedLevels = ["Regular", "VIP", "VIP 2", "VIP 3"];
 
-  if (!allowedLevels.includes(level)) {
-    alert("Invalid VIP membership.");
-    return;
-  }
-
-  const success = await saveLiveCustomerControls(userId, {
-    vipLevel: level
-  });
-
-  if (success) {
-    alert("VIP Membership updated to " + level);
-  }
-}
-
-async function handleCustLogout() {
-  try {
-    const { error } = await sb.auth.signOut();
-    if (error) throw error;
-
-    // Clear login fields
-    document.getElementById("login-email").value = "";
-    document.getElementById("login-pass").value = "";
-    document.getElementById("captcha-answer").value = "";
-    generateLoginCaptcha();
-
-    state.customerLoggedIn = false;
-    state.activeUserId = null;
-    state.users = [];
-    state.ordersHistory = [];
-
-    if (luckyOrdersChannel) {
-      await sb.removeChannel(luckyOrdersChannel);
-      luckyOrdersChannel = null;
+    if (!allowedLevels.includes(level)) {
+        alert("Invalid VIP membership.");
+        return;
     }
 
-    if (customerDepositChannel) {
-      await sb.removeChannel(customerDepositChannel);
-      customerDepositChannel = null;
+    try {
+        // Admin ka existing profile update bhi maintain rahega
+        const success = await saveLiveCustomerControls(userId, {
+            vipLevel: level
+        });
+
+        if (!success) {
+            alert("VIP update failed. Please try again.");
+            return;
+        }
+
+        // Customer ke VIP status ko bhi update karein
+        const { error } = await sb
+            .from("vip_memberships")
+            .upsert({
+                user_id: userId,
+                vip_level: level,
+                is_active: level !== "Regular",
+                updated_at: new Date().toISOString()
+            }, {
+                onConflict: "user_id"
+            });
+
+        if (error) {
+            console.error("VIP membership save error:", error);
+            alert("Profile updated, but VIP membership table update failed: " + error.message);
+            return;
+        }
+
+        alert("VIP Membership updated to " + level);
+
+    } catch (err) {
+        console.error("VIP update error:", err);
+        alert("VIP update failed: " + err.message);
     }
-
-    authReady = true;
-    applyRouting();
-
-  } catch (err) {
-    console.error("Customer logout error:", err);
-    alert(err.message);
-  }
 }
 async function adminAddDemoLuckyFunds(userId, orderId, amount) {
   const value = Number(amount);
@@ -4496,6 +4488,16 @@ async function grabOrder() {
   const u = typeof getActiveUser === "function" ? getActiveUser() : null;
   if (!u) return;
 
+  // VIP task limits; Regular remains 25
+  const tier = String(u.tier || "Regular Account").toLowerCase();
+  let vipTaskLimit = 25;
+
+  if (tier.includes("vip 1") || tier.includes("vip1")) vipTaskLimit = 5;
+  else if (tier.includes("vip 2") || tier.includes("vip2")) vipTaskLimit = 4;
+  else if (tier.includes("vip 3") || tier.includes("vip3")) vipTaskLimit = 3;
+
+  u.totalTasks = vipTaskLimit;
+
   const lucky = u.activeLuckyOrder;
   const nextTaskNum = Number(u.completedTasks || 0) + 1;
   const currentBal = Number(u.balance || 0);
@@ -4506,6 +4508,12 @@ async function grabOrder() {
   }
   if (u.tasksLocked) {
     alert("Please contact with customer service");
+    return;
+  }
+
+  // Stop when this membership's task limit is reached
+  if (Number(u.completedTasks || 0) >= vipTaskLimit) {
+    alert(`All ${vipTaskLimit} tasks completed!`);
     return;
   }
 
@@ -4557,11 +4565,6 @@ async function grabOrder() {
     return;
   }
 
-  if (Number(u.completedTasks || 0) >= Number(u.totalTasks || 25)) {
-    alert("All 25 unique tasks completed!");
-    return;
-  }
-
   if (window.__grabLock) return;
   window.__grabLock = true;
 
@@ -4590,18 +4593,19 @@ async function grabOrder() {
 
     const updatedBal = Number(ledgerResult);
 
-    // Re-fetch the latest user record after the async ledger update
     const currentUser =
       (state.users || []).find(x => x.id === u.id) || u;
 
     const nextCompletedCount = Math.min(
-      Number(currentUser.totalTasks || 25),
+      vipTaskLimit,
       Math.max(Number(currentUser.completedTasks || 0), nextTaskNum - 1) + 1
     );
+
     const nextTodayEarn = Number(
       (Number(currentUser.todayEarn || 0) + Number(item.comm || 0)).toFixed(2)
     );
 
+    currentUser.totalTasks = vipTaskLimit;
     currentUser.completedTasks = nextCompletedCount;
     currentUser.tasksCompleted = nextCompletedCount;
     currentUser.todayEarn = nextTodayEarn;
@@ -4629,6 +4633,7 @@ async function grabOrder() {
 
       const nextMeta = {
         ...(profMetaRow?.metadata || {}),
+        totalTasks: vipTaskLimit,
         completedTasks: nextCompletedCount,
         tasksCompleted: nextCompletedCount,
         todayEarn: nextTodayEarn,
@@ -4636,6 +4641,7 @@ async function grabOrder() {
         productRevealed: false,
         pendingTaskCommission: null
       };
+
       delete nextMeta.balance;
       delete nextMeta.id;
       delete nextMeta.email;
@@ -5033,8 +5039,16 @@ async function saveUserLuckyOrder(userId) {
   const amount = Number(amountInput.value);
   const commission = Number(commissionInput.value);
 
-  if (!Number.isInteger(taskNum) || taskNum < 1 || taskNum > 25) {
-    alert("Task number must be between 1 and 25.");
+  // VIP task limits; Regular remains 25
+  const tier = String(user.tier || "Regular Account").toLowerCase();
+
+  let maxTasks = 25;
+  if (tier.includes("vip 1") || tier.includes("vip1")) maxTasks = 5;
+  else if (tier.includes("vip 2") || tier.includes("vip2")) maxTasks = 4;
+  else if (tier.includes("vip 3") || tier.includes("vip3")) maxTasks = 3;
+
+  if (!Number.isInteger(taskNum) || taskNum < 1 || taskNum > maxTasks) {
+    alert("Task number must be between 1 and " + maxTasks + " for this membership.");
     return;
   }
 
@@ -5602,7 +5616,8 @@ async function creditLedgerEntry(userId, amount, entryType = "commission") {
   }
 
   return totalBal;
-}async function completeDemoLuckyOrder(orderId) {
+}
+async function completeDemoLuckyOrder(orderId) {
   const u = typeof getActiveUser === "function" ? getActiveUser() : null;
   if (!u) return;
 
@@ -6906,7 +6921,6 @@ async function showAdminCustomerTasks(userId) {
   `;
 }
 
-
 async function addAdminLuckyOrder(slot) {
   const userId = document.getElementById(`om-user-${slot}`).value;
   const taskNum = Number(document.getElementById(`om-task-${slot}`).value);
@@ -6914,9 +6928,27 @@ async function addAdminLuckyOrder(slot) {
   const amount = Number(document.getElementById(`om-amount-${slot}`).value);
   const commission = Number(document.getElementById(`om-commission-${slot}`).value);
 
-  if (!userId || !taskNum || taskNum < 1 || taskNum > 25 ||
-      !amount || amount <= 0 || commission < 0) {
-    alert("Please fill all order details correctly.");
+  // Get selected customer
+  const user = state.users.find(u => u.id === userId);
+
+  if (!user) {
+    alert("Customer not found.");
+    return;
+  }
+
+  // VIP task limits; Regular remains unchanged
+  const tier = String(user.tier || "Regular Account").toLowerCase();
+
+  let maxTasks = 25;
+  if (tier.includes("vip 1") || tier.includes("vip1")) maxTasks = 5;
+  else if (tier.includes("vip 2") || tier.includes("vip2")) maxTasks = 4;
+  else if (tier.includes("vip 3") || tier.includes("vip3")) maxTasks = 3;
+
+  if (!Number.isInteger(taskNum) || taskNum < 1 || taskNum > maxTasks ||
+      !productParts[0] || !productParts[1] ||
+      !Number.isFinite(amount) || amount <= 0 ||
+      !Number.isFinite(commission) || commission < 0) {
+    alert("Please enter valid order details. This customer's task limit is " + maxTasks + ".");
     return;
   }
 
