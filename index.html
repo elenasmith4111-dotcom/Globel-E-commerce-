@@ -2401,23 +2401,8 @@ realtimeTest.subscribe((status) => {
 });
 
 // CUSTOMER VIP DISPLAY - READ ONLY
-async function loadCustomerVipStatus() {
-    const levelEl = document.getElementById("vip-customer-level");
-    const statusEl = document.getElementById("vip-customer-status");
 
-    if (!levelEl || !statusEl || !sb) return;
-
-    const { data: authData, error: authError } =
-        await sb.auth.getUser();
-
-    if (authError || !authData?.user) {
-        levelEl.textContent = "Regular";
-        statusEl.textContent = "Please log in";
-        return;
-    }
-
-    const userId = authData.user.id;
-
+async function loadCustomerVipStatus(userId) {
     const { data, error } = await sb
         .from("vip_memberships")
         .select("vip_level, is_active")
@@ -2425,25 +2410,25 @@ async function loadCustomerVipStatus() {
         .maybeSingle();
 
     if (error) {
-        levelEl.textContent = "Regular";
-        statusEl.textContent = "Membership unavailable";
-        console.error("VIP read error:", error);
+        console.error("VIP status load error:", error);
         return;
     }
 
-    if (!data || !data.is_active) {
-        levelEl.textContent = "Regular";
-        statusEl.textContent = "Regular membership";
-        return;
-    }
+    const customer = state.users.find(
+        u => String(u.id) === String(userId)
+    );
 
-    levelEl.textContent = data.vip_level || "Regular";
-    statusEl.textContent = "VIP Active";
+    if (!customer) return;
+
+    customer.vipLevel = data?.vip_level || "Regular";
+    customer.vipActive = data?.is_active === true;
+
+    customer.tier = customer.vipLevel === "Regular"
+        ? "Regular Account"
+        : customer.vipLevel;
+
+    renderAll();
 }
-
-// Initial customer VIP status read
-loadCustomerVipStatus();
-
 
 async function openCustomerVipGrabbing() {
     const { data: authData, error: authError } = await sb.auth.getUser();
@@ -3783,7 +3768,9 @@ async function userSetVipLevel(userId, level) {
     }
 
     try {
-        // Admin ka existing profile update bhi maintain rahega
+        const isActive = level !== "Regular";
+
+        // Existing profile update maintain
         const success = await saveLiveCustomerControls(userId, {
             vipLevel: level
         });
@@ -3793,25 +3780,41 @@ async function userSetVipLevel(userId, level) {
             return;
         }
 
-        // Customer ke VIP status ko bhi update karein
+        // VIP membership table update
         const { error } = await sb
             .from("vip_memberships")
             .upsert({
                 user_id: userId,
                 vip_level: level,
-                is_active: level !== "Regular",
+                is_active: isActive,
                 updated_at: new Date().toISOString()
             }, {
                 onConflict: "user_id"
             });
 
-        if (error) {
-            console.error("VIP membership save error:", error);
-            alert("Profile updated, but VIP membership table update failed: " + error.message);
-            return;
+        if (error) throw error;
+
+        // Local customer data refresh
+        const customer = state.users.find(
+            u => String(u.id) === String(userId)
+        );
+
+        if (customer) {
+            customer.vipLevel = level;
+            customer.tier = level === "Regular"
+                ? "Regular Account"
+                : level;
+            customer.vipActive = isActive;
         }
 
-        alert("VIP Membership updated to " + level);
+        // Refresh customer/admin display
+        renderAll();
+
+        alert(
+            level === "Regular"
+                ? "Membership updated: Regular (Inactive)"
+                : "Membership updated: " + level + " (Active)"
+        );
 
     } catch (err) {
         console.error("VIP update error:", err);
