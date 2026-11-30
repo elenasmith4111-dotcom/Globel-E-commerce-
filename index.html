@@ -2410,8 +2410,7 @@ async function loadCustomerVipStatus(userId) {
         .maybeSingle();
 
     if (error) {
-        console.error("VIP status load error:", error);
-        return;
+console.error("VIP status load error:", JSON.stringify(error, null, 2));        return;
     }
 
     const customer = state.users.find(
