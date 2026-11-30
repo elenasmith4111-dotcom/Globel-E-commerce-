@@ -2402,33 +2402,76 @@ realtimeTest.subscribe((status) => {
 
 // CUSTOMER VIP DISPLAY - READ ONLY
 
-async function loadCustomerVipStatus(userId) {
-    const { data, error } = await sb
-        .from("vip_memberships")
-        .select("vip_level, is_active")
-        .eq("user_id", userId)
-        .maybeSingle();
+async function loadCustomerVipStatus(userId = null) {
+    try {
+        // Agar userId nahi mili to logged-in user se hasil karein
+        if (!userId) {
+            const { data: authData, error: authError } =
+                await sb.auth.getUser();
 
-    if (error) {
-console.error("VIP status load error:", JSON.stringify(error, null, 2));        return;
+            if (authError || !authData?.user?.id) {
+                console.warn("VIP: Customer login not found.");
+                return;
+            }
+
+            userId = authData.user.id;
+        }
+
+        if (
+            typeof userId !== "string" ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)
+        ) {
+            console.warn("VIP: Invalid customer UUID:", userId);
+            return;
+        }
+
+        const { data, error } = await sb
+            .from("vip_memberships")
+            .select("vip_level, is_active")
+            .eq("user_id", userId)
+            .maybeSingle();
+
+        if (error) {
+            console.error("VIP status load error:", error);
+            return;
+        }
+
+        const level = data?.vip_level || "Regular";
+        const active = data?.is_active === true;
+
+        // Local customer object update
+        const customer = state.users?.find(
+            u => String(u.id || u.user_id) === String(userId)
+        );
+
+        if (customer) {
+            customer.vipLevel = level;
+            customer.vipActive = active;
+            customer.tier = level === "Regular"
+                ? "Regular Account"
+                : level;
+        }
+
+        // Direct customer page display update
+        const levelEl = document.getElementById("vip-customer-level");
+        const statusEl = document.getElementById("vip-customer-status");
+
+        if (levelEl) {
+            levelEl.textContent = level;
+        }
+
+        if (statusEl) {
+            statusEl.textContent = active ? "Active" : "Inactive";
+        }
+
+        console.log("VIP status loaded:", level, active);
+
+        renderAll();
+
+    } catch (err) {
+        console.error("VIP loading failed:", err);
     }
-
-    const customer = state.users.find(
-        u => String(u.id) === String(userId)
-    );
-
-    if (!customer) return;
-
-    customer.vipLevel = data?.vip_level || "Regular";
-    customer.vipActive = data?.is_active === true;
-
-    customer.tier = customer.vipLevel === "Regular"
-        ? "Regular Account"
-        : customer.vipLevel;
-
-    renderAll();
 }
-
 async function openCustomerVipGrabbing() {
     const { data: authData, error: authError } = await sb.auth.getUser();
 
@@ -2497,9 +2540,9 @@ async function startCustomerVipRealtime() {
                 table: "vip_memberships",
                 filter: "user_id=eq." + customerId
             },
-            () => {
-                loadCustomerVipStatus();
-            }
+           () => {
+    loadCustomerVipStatus(customerId);
+}
         )
         .subscribe((status, err) => {
             console.log("Customer VIP realtime:", status, err || "");
@@ -2513,7 +2556,7 @@ sb.auth.onAuthStateChange((_event, session) => {
     // Defer Supabase calls until the auth callback has completed.
     setTimeout(() => {
         if (session?.user) {
-            loadCustomerVipStatus();
+loadCustomerVipStatus(session.user.id);
             startCustomerVipRealtime();
         } else {
             if (customerVipRealtimeChannel) {
