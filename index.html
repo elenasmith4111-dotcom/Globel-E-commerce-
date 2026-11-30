@@ -2444,14 +2444,16 @@ const level = String(data?.vip_level || "Regular").trim();
             u => String(u.id || u.user_id) === String(userId)
         );
 
-        if (customer) {
-            customer.vipLevel = level;
-            customer.vipActive = active;
-            customer.tier = level === "Regular"
-customer.totalTasks = getCustomerTaskLimit(customer);               
- ? "Regular Account"
-                : level;
-        }
+     if (customer) {
+    customer.vipLevel = level;
+    customer.vipActive = active;
+
+    customer.tier = level === "Regular"
+        ? "Regular Account"
+        : level;
+
+    customer.totalTasks = getCustomerTaskLimit(customer);
+}
 
         // Direct customer page display update
         const levelEl = document.getElementById("vip-customer-level");
