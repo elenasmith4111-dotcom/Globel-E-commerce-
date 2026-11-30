@@ -2403,8 +2403,10 @@ realtimeTest.subscribe((status) => {
 // CUSTOMER VIP DISPLAY - READ ONLY
 
 async function loadCustomerVipStatus(userId = null) {
-    try {
-        // Agar userId nahi mili to logged-in user se hasil karein
+    
+try {
+let customerVipRealtimeChannel = null;       
+ // Agar userId nahi mili to logged-in user se hasil karein
         if (!userId) {
             const { data: authData, error: authError } =
                 await sb.auth.getUser();
@@ -2521,6 +2523,7 @@ const level = String(data?.vip_level || "Regular").trim();
     renderAll();
     switchCustPage("grabbing");
 }
+let customerVipRealtimeChannel = null;
 async function startCustomerVipRealtime() {
     if (!sb) return;
 
@@ -2550,8 +2553,8 @@ async function startCustomerVipRealtime() {
                 table: "vip_memberships",
                 filter: "user_id=eq." + customerId
             },
-           () => {
-    loadCustomerVipStatus(customerId);
+    async () => {
+    await loadCustomerVipStatus(customerId);
 }
         )
         .subscribe((status, err) => {
@@ -3480,7 +3483,16 @@ const incomingTodayEarn = Number(
 const currentTodayEarn = Number(
   latestRecord.todayEarn ?? latestRecord.todayCommission ?? 0
 );
+const membershipLevel = String(
+    latestRecord.vipLevel || "Regular"
+).trim();
 
+const membershipActive = latestRecord.vipActive === true;
+
+const vipLimit = getCustomerTaskLimit({
+    vipLevel: membershipLevel,
+    vipActive: membershipActive
+});
 const record = makeUserRecord({
   ...latestRecord,
   ...(data.metadata || {}),
@@ -3489,9 +3501,13 @@ const record = makeUserRecord({
   phone: data.phone || data.metadata?.phone || latestRecord.phone || "",
   email: data.email || user.email || latestRecord.email || "",
   balance: Number(balance),
-  completedTasks: keepRecentTaskState
-    ? Math.max(incomingCompleted, currentCompleted)
-    : incomingCompleted,
+ completedTasks: Math.min(
+    vipLimit,
+    keepRecentTaskState
+        ? Math.max(incomingCompleted, currentCompleted)
+        : incomingCompleted
+),
+totalTasks: vipLimit,
   todayEarn: keepRecentTaskState
     ? Math.max(incomingTodayEarn, currentTodayEarn)
     : incomingTodayEarn,
@@ -3872,7 +3888,6 @@ function isAdminPath() {
     search.includes("admin=login")
   );
 }
-
 async function userSetVipLevel(userId, level) {
     const allowedLevels = ["Regular", "VIP", "VIP 2", "VIP 3"];
 
@@ -3882,19 +3897,22 @@ async function userSetVipLevel(userId, level) {
     }
 
     try {
+        const { data: existing, error: readError } = await sb
+            .from("vip_memberships")
+            .select("vip_level, is_active")
+            .eq("user_id", userId)
+            .maybeSingle();
+
+        if (readError) throw readError;
+
         const isActive = level !== "Regular";
 
-        // Existing profile update maintain
-        const success = await saveLiveCustomerControls(userId, {
-            vipLevel: level
-        });
+        // Reset only when membership is newly activated or level changes
+        const membershipChanged =
+            !existing ||
+            existing.vip_level !== level ||
+            existing.is_active !== isActive;
 
-        if (!success) {
-            alert("VIP update failed. Please try again.");
-            return;
-        }
-
-        // VIP membership table update
         const { error } = await sb
             .from("vip_memberships")
             .upsert({
@@ -3902,34 +3920,79 @@ async function userSetVipLevel(userId, level) {
                 vip_level: level,
                 is_active: isActive,
                 updated_at: new Date().toISOString()
-            }, {
-                onConflict: "user_id"
-            });
+            }, { onConflict: "user_id" });
 
         if (error) throw error;
 
-        // Local customer data refresh
-        const customer = state.users.find(
+        const { data: profileRow, error: profileError } = await sb
+            .from("profiles")
+            .select("metadata")
+            .eq("id", userId)
+            .single();
+
+        if (profileError) throw profileError;
+
+        const nextMeta = {
+            ...(profileRow?.metadata || {}),
+            vipLevel: level,
+            vipActive: isActive
+        };
+
+        if (membershipChanged) {
+            nextMeta.completedTasks = 0;
+            nextMeta.tasksCompleted = 0;
+            nextMeta.todayEarn = 0;
+            nextMeta.todayCommission = 0;
+            nextMeta.productRevealed = false;
+            nextMeta.pendingTaskCommission = null;
+        }
+
+        delete nextMeta.balance;
+        delete nextMeta.id;
+        delete nextMeta.email;
+        delete nextMeta.loginPassword;
+
+        const { error: updateError } = await sb
+            .from("profiles")
+            .update({ metadata: nextMeta })
+            .eq("id", userId);
+
+        if (updateError) throw updateError;
+
+        const customer = (state.users || []).find(
             u => String(u.id) === String(userId)
         );
 
-       if (customer) {
-    customer.vipLevel = level;
-    customer.tier = level === "Regular"
-        ? "Regular Account"
-        : level;
-    customer.vipActive = isActive;
-    customer.totalTasks = getCustomerTaskLimit(customer);
-}
+        if (customer) {
+            customer.vipLevel = level;
+            customer.vipActive = isActive;
+            customer.tier = level === "Regular"
+                ? "Regular Account"
+                : level;
 
-        // Refresh customer/admin display
+            customer.totalTasks = getCustomerTaskLimit(customer);
+
+            if (membershipChanged) {
+                customer.completedTasks = 0;
+                customer.tasksCompleted = 0;
+                customer.todayEarn = 0;
+                customer.todayCommission = 0;
+                customer.productRevealed = false;
+                customer.pendingTaskCommission = null;
+            }
+        }
+
         renderAll();
 
-        alert(
-            level === "Regular"
-                ? "Membership updated: Regular (Inactive)"
-                : "Membership updated: " + level + " (Active)"
-        );
+        if (typeof renderAdminUserLines === "function") {
+            renderAdminUserLines();
+        }
+
+        if (typeof loadAdminVipOverview === "function") {
+            await loadAdminVipOverview();
+        }
+
+        alert("Membership updated: " + level);
 
     } catch (err) {
         console.error("VIP update error:", err);
