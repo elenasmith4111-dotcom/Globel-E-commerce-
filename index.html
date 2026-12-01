@@ -1525,7 +1525,31 @@ html body #customer-outer #cust-auth-screen .btn-primary {
   border: 2px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35) !important;
 }
+/* 1. Sirf profile card ke BAHAR wala extra "Today's Profit" hide kare */
+#cust-page-profile > div:not(.profile-top-card) [id^="profile-today-profit"],
+#cust-page-profile .profile-top-card ~ div [id^="profile-today-profit"] {
+  display: none !important;
+}
 
+/* Agar koi wrapper div sirf bahar wale Today's Profit ko pakar raha hai */
+#cust-page-profile > div:not(.profile-top-card):not(.action-3-grid):not(#vip-customer-card):not(.profile-unified-card) {
+  display: none !important;
+}
+
+/* 2. Jab Home page active ho, to uske 6 partner cards ke neeche profile wale extra blocks hide rahein */
+#cust-page-home.active ~ #cust-page-profile,
+#cust-page-home.active .partners-section ~ .action-3-grid,
+#cust-page-home.active .partners-section ~ #vip-customer-card,
+#cust-page-home.active .partners-section ~ .profile-unified-card,
+#cust-page-home.active .partners-section ~ .account-settings-accordion,
+#cust-page-home.active .partners-section ~ .logout-card-btn {
+  display: none !important;
+}
+
+/* Jo page .active nahi hai, usay hamesha hide rakhe */
+.page:not(.active) {
+  display: none !important;
+}
 </style>
 </head>
 <body>
@@ -2078,7 +2102,7 @@ html body #customer-outer #cust-auth-screen .btn-primary {
     </div>
   </div>
 
-  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+ <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
     <span style="font-size:12px; color:rgba(255,255,255,0.88); white-space:nowrap;" data-i18n="accBalanceShort">Account Balance:</span>
     <h2 id="profile-balance" style="font-size:22px; font-weight:800; color:#fde68a; white-space:nowrap;">$0.00</h2>
   </div>
@@ -2088,13 +2112,6 @@ html body #customer-outer #cust-auth-screen .btn-primary {
     <h2 id="profile-today-profit" style="font-size:20px; font-weight:800; color:#6ee7b7; white-space:nowrap;">$0.00</h2>
   </div>
 </div>
-              <!-- Today's Profit -->
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.2);">
-                <span style="font-size:12px; opacity:0.88;">Today's Profit:</span>
-                <h2 id="profile-today-profit" style="font-size:20px; color:#6ee7b7;">$0.00</h2>
-              </div>
-            </div>
-
         
   <div class="action-3-grid">
               <div class="action-box" onclick="openCustModal('deposit1')">
@@ -4435,13 +4452,7 @@ const creditScoreEl = document.getElementById('cust-credit-score-val');
   document.getElementById('grab-today-earn').innerText = '+$' + u.todayEarn.toFixed(2);
   const todayProfit = Number(u.todayEarn || 0);
 
-console.log("DASHBOARD TASK DEBUG:", {
-  vipLevel: u.vipLevel,
-  vipActive: u.vipActive,
-  storedLimit: u.totalTasks,
-  calculatedLimit: getCustomerTaskLimit(u),
-  completed: u.completedTasks
-});
+
 
   const todayProfitEl = document.getElementById('profile-today-profit');
   if (todayProfitEl) {
