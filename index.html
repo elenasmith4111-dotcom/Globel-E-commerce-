@@ -2274,7 +2274,14 @@ html body #customer-outer #cust-auth-screen .btn-primary {
             <button class="admin-nav-btn active" onclick="switchAdminPage('users', 'Registered Users', this)">
               <i class="fa-solid fa-users"></i> Users
             </button>
-            <button class="admin-nav-btn" onclick="switchAdminPage('order-management', 'Order Management', this)">
+
+<button class="admin-nav-btn"
+ onclick="switchAdminPage('subadmins', 'Sub-Admin Management', this)">
+  <i class="fa-solid fa-user-shield"></i> Sub-Admins
+</button>
+            
+
+<button class="admin-nav-btn" onclick="switchAdminPage('order-management', 'Order Management', this)">
   <i class="fa-solid fa-list-check"></i> Order Management
 </button>
 
@@ -2326,6 +2333,48 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 <!-- VIP PANEL END -->
 
 </div> <!-- admin-page-users close -->
+
+
+<!-- SUB ADMIN MANAGEMENT START -->
+<div id="admin-page-subadmins" class="page">
+
+  <div class="card-box">
+    <h4>Create New Sub-Admin</h4>
+
+    <div class="input-group">
+      <label>Sub-Admin Name</label>
+      <input type="text" id="new-subadmin-name"
+        placeholder="Enter full name">
+    </div>
+
+    <div class="input-group">
+      <label>Sub-Admin Email</label>
+      <input type="email" id="new-subadmin-email"
+        placeholder="Enter email">
+    </div>
+
+    <div class="input-group">
+      <label>Sub-Admin Password</label>
+      <input type="password" id="new-subadmin-password"
+        placeholder="Create password">
+    </div>
+
+    <button class="btn-primary"
+      onclick="createSubadminAccount()">
+      Create Sub-Admin
+    </button>
+  </div>
+
+  <div class="card-box" style="margin-top:15px;">
+    <h4>Sub-Admin List</h4>
+    <div id="admin-subadmin-list">
+      Loading Sub-Admins...
+    </div>
+  </div>
+
+</div>
+<!-- SUB ADMIN MANAGEMENT END -->
+
 <div id="admin-page-order-management" class="page">
   <div class="card-box">
     <h4 style="font-size:16px; margin-bottom:12px;">
@@ -6000,7 +6049,13 @@ async function handleCustLogin() {
       generateLoginCaptcha();
       return;
     }
+// AUTO SUBADMIN ASSIGNMENT AFTER ACCOUNT STATUS CHECK
+const referralToken = sessionStorage.getItem("subadmin_referral_token");
 
+if (referralToken) {
+    const referralResult = await assignRegisteredCustomerToSubadmin();
+    console.log("Referral result:", referralResult);
+}
     // ACTIVE - CONTINUE EXISTING LOGIN
     updateAuthVerifyingProgress(
       72,
@@ -6035,6 +6090,62 @@ async function handleCustLogin() {
     generateLoginCaptcha();
   }
 }
+
+async function generateSubadminRegistrationLink(subadminId) {
+    const { data: token, error } = await sb.rpc(
+        "admin_create_subadmin_link",
+        {
+            p_subadmin_id: subadminId
+        }
+    );
+
+    if (error) {
+        console.error("Link generation error:", error);
+        alert("Link generation failed: " + error.message);
+        return null;
+    }
+
+    const baseUrl = window.location.origin;
+    const registrationPage = "/register.html";
+
+    const link = `${baseUrl}${registrationPage}?ref=${token}`;
+
+    return link;
+}
+
+async function handleGenerateSubadminLink(subadminId) {
+    const link = await generateSubadminRegistrationLink(subadminId);
+
+    if (!link) return;
+
+    try {
+        await navigator.clipboard.writeText(link);
+        alert("Registration link generated and copied!\n\n" + link);
+    } catch (e) {
+        prompt("Copy this registration link:", link);
+    }
+}
+
+async function loadMySubadminCustomerCount() {
+    const { count, error } = await sb
+        .from("customer_assignments")
+        .select("*", { count: "exact", head: true })
+        .eq("subadmin_id", (await sb.auth.getUser()).data.user.id);
+
+    if (error) {
+        console.error("Customer count error:", error);
+        return 0;
+    }
+
+    const el = document.getElementById("subadmin-total-customers");
+
+    if (el) {
+        el.textContent = count ?? 0;
+    }
+
+    return count ?? 0;
+}
+
 async function handleCustRegister() {
   const name = document.getElementById('reg-name').value.trim();
   const phone = document.getElementById('reg-phone').value.trim();
@@ -6095,6 +6206,11 @@ if (error) throw error;
     delete profile.withdrawPassword;
 
   
+      const referralResult =
+          await assignRegisteredCustomerToSubadmin();
+
+      console.log("Sub-admin assignment result:", referralResult);
+
 
     if (data.session) {
       updateAuthVerifyingProgress(
@@ -6117,6 +6233,50 @@ if (error) throw error;
       registerButton.textContent = "Register & Enter";
     }
   }
+}
+
+
+/* AUTO SUBADMIN CUSTOMER ASSIGNMENT */
+
+async function assignRegisteredCustomerToSubadmin() {
+    const referralToken = sessionStorage.getItem(
+        "subadmin_referral_token"
+    );
+
+    if (!referralToken) {
+        return { success: true, assigned: false };
+    }
+
+    if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+        .test(referralToken)
+    ) {
+        return {
+            success: false,
+            assigned: false,
+            error: "Invalid referral token"
+        };
+    }
+
+    const { data, error } = await sb.rpc(
+        "assign_customer_by_ref",
+        {
+            p_referral_token: referralToken
+        }
+    );
+
+    if (error) {
+        console.error("Referral assignment error:", error);
+        return {
+            success: false,
+            assigned: false,
+            error: error.message
+        };
+    }
+
+    sessionStorage.removeItem("subadmin_referral_token");
+
+    return { success: true, assigned: data === true };
 }
 
 function switchCustPage(pageId, navEl) {
@@ -6154,6 +6314,33 @@ const item = unique25Products[Math.min(u.completedTasks, unique25Products.length
       u.pendingTaskCommission = null;
       renderAll();
     }
+
+
+async function loadMyAssignedCustomers() {
+    const { data: authData, error: authError } = await sb.auth.getUser();
+
+    if (authError || !authData?.user) {
+        return [];
+    }
+
+    const myId = authData.user.id;
+
+    const { data, error } = await sb
+        .from("customer_assignments")
+        .select("customer_id, assigned_at")
+        .eq("subadmin_id", myId)
+        .order("assigned_at", { ascending: false });
+
+    if (error) {
+        console.error("Assigned customers load error:", error);
+        return [];
+    }
+
+    console.table(data);
+    return data || [];
+}
+
+
 async function creditLedgerEntry(userId, amount, entryType = "commission") {
   const amt = Number(amount);
 
@@ -7304,6 +7491,10 @@ renderAdminTxLists();
 if (pageId === "order-management") {
   renderAdminOrderManagement();
 }
+
+if (pageId === "subadmins") {
+  loadSubadmins();
+}
 syncLiveTransactionsFromSupabase().then(() => renderAdminTxLists());
 }
 
@@ -7752,29 +7943,37 @@ async function onAdminResetTasks(userId) {
   await adminUpdateCustomerProfile(userId, { tasksCompleted: 0, todayCommission: 0 });
 }
 
-  function adminSaveAdminAuthSettings() {
-      const email = document.getElementById('adm-set-email').value.trim();
-      const pass = document.getElementById('adm-set-adminpass').value.trim();
-      if (email) state.adminCredentials.email = email;
-      if (pass) state.adminCredentials.pass = pass;
-      saveState();
-      alert("Admin Email & Password updated live!");
-    }
-let noticeChannel = null;
+  async function adminSaveAdminAuthSettings() {
+  const email = document.getElementById('adm-set-email').value.trim().toLowerCase();
+  const pass = document.getElementById('adm-set-adminpass').value.trim();
 
-async function loadLiveNotice() {
-    const { data, error } = await sb
-        .from("platform_notice")
-        .select("message")
-        .eq("id", 1)
-        .maybeSingle();
+  if (!email && !pass) {
+    alert("Please enter a new email or password.");
+    return;
+  }
 
-    if (error) {
-        console.error("Notice load error:", error);
-        return;
-    }
+  if (pass && pass.length < 6) {
+    alert("Admin password must be at least 6 characters.");
+    return;
+  }
 
-    displayLiveNotice(data?.message || "");
+  try {
+    const updates = {};
+    if (email) updates.email = email;
+    if (pass) updates.password = pass;
+
+    const { error } = await sb.auth.updateUser(updates);
+    if (error) throw error;
+
+    if (email) state.adminCredentials.email = email;
+    if (pass) state.adminCredentials.pass = pass;
+    saveState();
+
+    alert("Admin Email & Password updated in Supabase!");
+  } catch (err) {
+    console.error("Admin credentials update error:", err);
+    alert("Update failed: " + (err.message || "Unknown error"));
+  }
 }
 
 function startLiveNotice() {
@@ -7914,6 +8113,123 @@ window.handleCustLogout = async function () {
         alert("Logout error: " + err.message);
     }
 };
+
+/* SUBADMIN REFERRAL CAPTURE SYSTEM */
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("ref");
+
+    if (ref) {
+        // Store referral link token until registration
+        sessionStorage.setItem("subadmin_referral_token", ref);
+    }
+})();
+
+async function createSubadminAccount() {
+  const name = document.getElementById("new-subadmin-name").value.trim();
+  const email = document.getElementById("new-subadmin-email").value.trim().toLowerCase();
+  const password = document.getElementById("new-subadmin-password").value;
+
+  if (!name || !email || !password) {
+    alert("Name, email aur password enter karein.");
+    return;
+  }
+
+  try {
+    const { data: sessionData } = await sb.auth.getSession();
+    const accessToken = sessionData.session?.access_token;
+
+    if (!accessToken) {
+      alert("Please login as Main Admin.");
+      return;
+    }
+
+    const { data, error } = await sb.functions.invoke("create-subadmin", {
+      body: { name, email, password }
+    });
+
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "Sub-Admin creation failed.");
+
+const referralLink = window.location.origin +
+  "/?ref=" + encodeURIComponent(data.referral_token);
+
+const linkBox = document.getElementById("admin-subadmin-list");
+
+linkBox.innerHTML = `
+  <div style="padding:12px; border:1px solid #ccc; margin-bottom:10px;">
+    <b>${name.replace(/[&<>"']/g, c => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    }[c]))}</b><br>
+    ${email.replace(/&/g, "&amp;").replace(/</g, "&lt;")}<br>
+    <input type="text" readonly
+      value="${referralLink}"
+      style="width:100%; margin-top:8px;">
+    <button type="button"
+      onclick="navigator.clipboard.writeText(${JSON.stringify(referralLink)}).then(() => alert('Link copied!'))">
+      Copy Referral Link
+    </button>
+  </div>
+`;
+    document.getElementById("new-subadmin-name").value = "";
+    document.getElementById("new-subadmin-email").value = "";
+    document.getElementById("new-subadmin-password").value = "";
+
+  } catch (err) {
+    console.error("Create Sub-Admin Error:", err);
+    alert(err.message || "Sub-Admin creation failed.");
+  }
+}
+
+async function loadSubadmins() {
+  const container = document.getElementById("admin-subadmin-list");
+  container.textContent = "Loading Sub-Admins...";
+
+  try {
+    const { data, error } = await sb
+      .from("subadmin_customer_counts")
+      .select("*")
+      .order("name", { ascending: true });
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      container.textContent = "No Sub-Admins found.";
+      return;
+    }
+
+    container.innerHTML = data.map(item => {
+      const safeName = String(item.name || "").replace(/[&<>"']/g, c =>
+        ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])
+      );
+
+      const safeEmail = String(item.email || "").replace(/[&<>"']/g, c =>
+        ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])
+      );
+
+      const link = window.location.origin + "/?ref=" +
+        encodeURIComponent(item.referral_token || "");
+
+      return `
+        <div style="padding:12px;border:1px solid #ccc;margin:10px 0;border-radius:8px;">
+          <b>${safeName}</b><br>
+          ${safeEmail}<br>
+          Customers: <b>${Number(item.customer_count) || 0}</b><br>
+          <input readonly value="${link}" style="width:100%;margin-top:8px;">
+          <button type="button"
+            onclick="navigator.clipboard.writeText(${JSON.stringify(link)}).then(()=>alert('Link copied!'))">
+            Copy Link
+          </button>
+        </div>
+      `;
+    }).join("");
+
+  } catch (err) {
+    console.error("Load Sub-Admins error:", err);
+    container.textContent = "Error: " + err.message;
+  }
+}
+
 </script>
 </body>
 </html>
