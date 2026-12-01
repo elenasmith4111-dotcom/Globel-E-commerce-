@@ -3119,8 +3119,10 @@ function makeUserRecord(partial = {}) {
         tasksLocked: !!partial.tasksLocked,
         balance: Number.isFinite(parsedBalance) ? parsedBalance : 0,
         todayEarn: Number(partial.todayEarn || 0),
+   vipLevel: partial.vipLevel || "Regular",
+        vipActive: partial.vipActive === true,
         completedTasks: Number(partial.completedTasks || 0),
-totalTasks: Number(partial.totalTasks || 25),
+        totalTasks: Number(partial.totalTasks || getCustomerTaskLimit(partial)),
         boundWallet: partial.boundWallet || "TRC20 or Bank Transfer",
         adminNotification: partial.adminNotification || "",
         activeLuckyOrder: partial.activeLuckyOrder || null
@@ -3558,19 +3560,15 @@ if (!vipData) {
 // VIP status: Supabase membership row has priority.
 // If no row exists, preserve the existing profile status.
 const freshVipLevel = String(
-    vipData?.vip_level ??
-    latestRecord.vipLevel ??
-    data.metadata?.vipLevel ??
+    (vipData && vipData.vip_level) ||
+    data.metadata?.vipLevel ||
+    latestRecord.vipLevel ||
     "Regular"
 ).trim();
 
 const freshVipActive = vipData
     ? vipData.is_active === true
-    : (
-        latestRecord.vipActive ??
-        data.metadata?.vipActive ??
-        false
-    ) === true;
+    : Boolean(data.metadata?.vipActive ?? latestRecord.vipActive ?? false);
 
 const vipLimit = getCustomerTaskLimit({
     vipLevel: freshVipLevel,
@@ -3578,9 +3576,9 @@ const vipLimit = getCustomerTaskLimit({
 });
 
 const membershipChanged =
-    String(latestRecord.vipLevel || "Regular").trim() !== freshVipLevel ||
-    (latestRecord.vipActive === true) !== freshVipActive;
-
+    latestRecord.vipLevel !== undefined &&
+    (String(latestRecord.vipLevel).trim() !== freshVipLevel ||
+    Boolean(latestRecord.vipActive) !== freshVipActive);
 const keepRecentTaskState =
     !membershipChanged &&
     Boolean(latestRecord._taskSyncUntil) &&
@@ -5072,8 +5070,11 @@ currentUser.totalTasks = u.totalTasks;
         .eq("id", u.id)
         .maybeSingle();
 
-      const nextMeta = {
+    const nextMeta = {
         ...(profMetaRow?.metadata || {}),
+        vipLevel: u.vipLevel,
+        vipActive: u.vipActive === true,
+        tier: u.vipActive ? u.vipLevel : "Regular Account",
         totalTasks: vipTaskLimit,
         completedTasks: nextCompletedCount,
         tasksCompleted: nextCompletedCount,
