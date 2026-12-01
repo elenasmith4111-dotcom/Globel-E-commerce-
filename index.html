@@ -2425,7 +2425,6 @@ realtimeTest.subscribe((status) => {
 
 // CUSTOMER VIP DISPLAY - READ ONLY
 
-
 async function loadCustomerVipStatus(userId = null) {
     try {
         if (!userId) {
@@ -2440,14 +2439,6 @@ async function loadCustomerVipStatus(userId = null) {
             userId = authData.user.id;
         }
 
-        if (
-            typeof userId !== "string" ||
-            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)
-        ) {
-            console.warn("VIP: Invalid customer UUID:", userId);
-            return;
-        }
-
         const { data, error } = await sb
             .from("vip_memberships")
             .select("vip_level, is_active")
@@ -2459,48 +2450,61 @@ async function loadCustomerVipStatus(userId = null) {
             return;
         }
 
-        // Record missing ho to existing VIP status overwrite na karein
         if (!data) {
-            console.warn("VIP membership record not found. Existing status preserved.");
+            console.warn("VIP membership row not found:", userId);
             return;
         }
 
         const level = String(data.vip_level || "Regular").trim();
         const active = data.is_active === true;
 
-        const customer = state.users?.find(
+        // Find existing customer record
+        let customer = (state.users || []).find(
             u => String(u.id || u.user_id) === String(userId)
         );
 
-       if (customer) {
-    customer.vipLevel = level;
-    customer.vipActive = active;
+        // If customer record is missing, create a basic one
+        if (!customer) {
+            customer = {
+                id: userId,
+                name: "",
+                email: "",
+                balance: 0,
+                completedTasks: 0
+            };
 
-    customer.tier = !active
-        ? "Regular Account"
-        : level;
+            state.users = [
+                ...(state.users || []).filter(
+                    u => String(u.id || u.user_id) !== String(userId)
+                ),
+                customer
+            ];
+        }
 
-    // VIP ke mutabiq task limit set karein
-    customer.totalTasks = getCustomerTaskLimit(customer);
+        customer.vipLevel = level;
+        customer.vipActive = active;
+        customer.tier = active ? level : "Regular Account";
+        customer.totalTasks = getCustomerTaskLimit(customer);
 
-    // Completed tasks preserve karein
-    customer.completedTasks = Number(customer.completedTasks || 0);
-    customer.tasksCompleted = customer.completedTasks;
+        customer.completedTasks = Number(
+            customer.completedTasks || customer.tasksCompleted || 0
+        );
 
-    console.log("Customer VIP Updated:", {
-        vipLevel: customer.vipLevel,
-        vipActive: customer.vipActive,
-        totalTasks: customer.totalTasks,
-        completedTasks: customer.completedTasks
-    });
-}
+        customer.tasksCompleted = customer.completedTasks;
+
+        console.log("VIP STATUS APPLIED:", {
+            userId,
+            vipLevel: customer.vipLevel,
+            vipActive: customer.vipActive,
+            totalTasks: customer.totalTasks,
+            completedTasks: customer.completedTasks
+        });
+
         const levelEl = document.getElementById("vip-customer-level");
         const statusEl = document.getElementById("vip-customer-status");
 
         if (levelEl) levelEl.textContent = level;
         if (statusEl) statusEl.textContent = active ? "Active" : "Inactive";
-
-        console.log("VIP status loaded:", level, active);
 
         renderAll();
 
@@ -3551,13 +3555,23 @@ if (!vipData) {
     console.warn("VIP membership row not found; preserving current status.");
 }
 
+// VIP status: Supabase membership row has priority.
+// If no row exists, preserve the existing profile status.
 const freshVipLevel = String(
-    vipData?.vip_level ?? latestRecord.vipLevel ?? "Regular"
+    vipData?.vip_level ??
+    latestRecord.vipLevel ??
+    data.metadata?.vipLevel ??
+    "Regular"
 ).trim();
 
 const freshVipActive = vipData
     ? vipData.is_active === true
-    : latestRecord.vipActive === true;
+    : (
+        latestRecord.vipActive ??
+        data.metadata?.vipActive ??
+        false
+    ) === true;
+
 const vipLimit = getCustomerTaskLimit({
     vipLevel: freshVipLevel,
     vipActive: freshVipActive
@@ -3599,7 +3613,7 @@ const record = makeUserRecord({
 
     totalTasks: vipLimit,
 
-    // Today's earning
+    // Today's earnings
     todayEarn: membershipChanged
         ? 0
         : (
@@ -3621,15 +3635,13 @@ const record = makeUserRecord({
         : (latestRecord._taskSyncUntil || 0)
 });
 
+delete record.loginPassword;
+delete record.withdrawPassword;
 
-    delete record.loginPassword;
-    delete record.withdrawPassword;
+state.users = [record];
+state.activeUserId = user.id;
+state.customerLoggedIn = true;
 
-    state.users = [record];
-    state.activeUserId = user.id;
-    state.customerLoggedIn = true;
-
-  
 applyRouting();
 renderAll();
 setBackendStatus(true);
@@ -7759,6 +7771,25 @@ async function adminSavePlatformSettings() {
         alert("Settings update failed: " + error.message);
     }
 }
+
+window.handleCustLogout = async function () {
+    try {
+        const { error } = await sb.auth.signOut();
+
+        if (error) {
+            console.error("Customer logout error:", error);
+            alert("Logout nahi ho saka. Dobara try karein.");
+            return;
+        }
+
+        console.log("Customer logged out successfully.");
+
+    } catch (err) {
+        console.error("Logout failed:", err);
+        alert("Logout error: " + err.message);
+    }
+};
+
 </script>
 </body>
 </html>
