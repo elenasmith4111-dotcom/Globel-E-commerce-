@@ -2364,17 +2364,26 @@ html body #customer-outer #cust-auth-screen .btn-primary {
         </div>
 
         <div class="input-group">
-          <label>Admin Email or Username</label>
-          <input type="text" id="admin-login-user" value="admin@globalecom.com" />
-        </div>
-        <div class="input-group">
-          <label>Admin Password</label>
-          <input type="password" id="admin-login-pass" value="admin123" />
-        </div>
-        <button class="btn-primary" onclick="handleAdminLogin()">Login to Admin Panel</button>
-      </div>
-    </div>
+  <label>Admin Email or Username</label>
+  <input
+    type="text"
+    id="admin-login-user"
+    placeholder="Enter Admin Email or Username"
+  />
+</div>
 
+<div class="input-group">
+  <label>Admin Password</label>
+  <input
+    type="password"
+    id="admin-login-pass"
+    placeholder="Enter Admin Password"
+  />
+</div>
+
+<button class="btn-primary" onclick="handleAdminLogin()">
+  Login to Admin Panel
+</button>
     <div id="admin-app-screen" class="admin-dashboard-full">
       <div class="admin-layout">
         <aside class="admin-sidebar">
@@ -2552,13 +2561,13 @@ html body #customer-outer #cust-auth-screen .btn-primary {
   </div>
 
   <div class="card-box" style="margin-top:15px;">
-    <h4 style="font-size:16px; margin-bottom:12px;">
-      Customer Tasks & Order Details
-    </h4>
-
-    <div id="admin-lucky-order-history"></div>
+    <div id="admin-lucky-order-history">
+      <p>Select a customer to view their tasks and order details.</p>
+    </div>
   </div>
 </div>
+
+<!-- ORDER MANAGEMENT END -->
 
             <div id="admin-page-deposits" class="page">
               <div class="card-box">
@@ -3954,7 +3963,6 @@ profileChannel = sb.channel("customer-profile-wallet-" + user.id)
 }
 // ================= SAVE DATA TO SUPABASE =================
 
-// ================= SAVE DATA TO SUPABASE =================
 
 async function pushToBackend() {
   const { data: authData, error: authError } = await sb.auth.getUser();
