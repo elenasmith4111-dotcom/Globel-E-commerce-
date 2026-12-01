@@ -2052,34 +2052,42 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 
           <!-- PROFILE PAGE (ACCOUNT SETTINGS ACCORDION CARD + COMPACT LOGOUT, NO WHITE SPACE) -->
         <div id="cust-page-profile" class="page">
-            <div class="profile-top-card">
-              <div style="display:flex; align-items:center; gap:12px; border-bottom:1px solid rgba(255,255,255,0.16); padding-bottom:10px; margin-bottom:10px;">
-                <div style="width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,0.14); border:2px solid #a5b4fc; display:flex; justify-content:center; align-items:center; font-size:19px; flex-shrink:0;">
-  <i class="fa-solid fa-user"></i>
-</div>
-<div style="flex:1; min-width:0;">
-  <h4 id="prof-name" style="font-size:15px;">Sara Khan</h4>
-  <p id="prof-email" style="font-size:11px; opacity:0.85;">sara.khan@email.com</p>
-  <p id="prof-phone" style="font-size:10px; opacity:0.75;">+971 50 987 6543</p>
-  <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; width:100%;">
-    <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
-      <span id="prof-status-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #6ee7b7; font-size:10px; padding:1px 7px; border-radius:10px;">Active</span>
-      <span id="prof-tier-badge" class="badge-tier" style="font-size:10px; padding:2px 8px;">Regular Account</span>
+          <div class="profile-top-card">
+  <div style="display:flex; align-items:flex-start; gap:12px; border-bottom:1px solid rgba(255,255,255,0.16); padding-bottom:12px; margin-bottom:12px;">
+    <div style="width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,0.14); border:2px solid #a5b4fc; display:flex; justify-content:center; align-items:center; font-size:19px; flex-shrink:0; margin-top:2px;">
+      <i class="fa-solid fa-user"></i>
     </div>
 
-    <!-- Right Corner: Chota Credit Score Card -->
-    <div id="cust-credit-score-badge" style="background:linear-gradient(135deg,#0f172a,#1e293b); color:#fbbf24; border:1px solid rgba(251,191,36,0.45); border-radius:8px; padding:3px 9px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; box-shadow:0 2px 6px rgba(0,0,0,0.2);">
-      <i class="fa-solid fa-shield-halved" style="color:#34d399;"></i>
-      <span>Credit Score:</span>
-      <strong id="cust-credit-score-val" style="color:#ffffff; font-size:12px;">100</strong>
+    <div style="flex:1; min-width:0;">
+      <h4 id="prof-name" style="font-size:16px; font-weight:700; color:#ffffff; line-height:1.25;">Sara Khan</h4>
+      <p id="prof-email" style="font-size:11px; color:rgba(255,255,255,0.85); margin-top:2px; word-break:break-all;">sara.khan@email.com</p>
+      <p id="prof-phone" style="font-size:10.5px; color:rgba(255,255,255,0.72); margin-top:1px;">+971 50 987 6543</p>
+
+      <div style="margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; width:100%;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span id="prof-status-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #6ee7b7; font-size:10px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap;">Active</span>
+          <span id="prof-tier-badge" class="badge-tier" style="font-size:10px; padding:2px 9px; white-space:nowrap;">Regular Account</span>
+        </div>
+
+        <div id="cust-credit-score-badge" style="background:linear-gradient(135deg,#0f172a,#1e293b); color:#fbbf24; border:1px solid rgba(251,191,36,0.45); border-radius:9px; padding:4px 10px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,0.22);">
+          <i class="fa-solid fa-shield-halved" style="color:#34d399;"></i>
+          <span style="white-space:nowrap;">Credit Score:</span>
+          <strong id="cust-credit-score-val" style="color:#ffffff; font-size:12px;">100</strong>
+        </div>
+      </div>
     </div>
   </div>
-</div>
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:12px; opacity:0.88;" data-i18n="accBalanceShort">Account Balance:</span>
-                <h2 id="profile-balance" style="font-size:22px; color:#fde68a;">$0.00</h2>
-              </div>
 
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+    <span style="font-size:12px; color:rgba(255,255,255,0.88); white-space:nowrap;" data-i18n="accBalanceShort">Account Balance:</span>
+    <h2 id="profile-balance" style="font-size:22px; font-weight:800; color:#fde68a; white-space:nowrap;">$0.00</h2>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.18);">
+    <span style="font-size:12px; color:rgba(255,255,255,0.88); white-space:nowrap;">Today's Profit:</span>
+    <h2 id="profile-today-profit" style="font-size:20px; font-weight:800; color:#6ee7b7; white-space:nowrap;">$0.00</h2>
+  </div>
+</div>
               <!-- Today's Profit -->
               <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.2);">
                 <span style="font-size:12px; opacity:0.88;">Today's Profit:</span>
@@ -3477,10 +3485,10 @@ totalTasks: getCustomerTaskLimit({
     )
     .subscribe();
     profileChannel = sb.channel("admin-wallet-ledger")
-      .on("postgres_changes", {
-        event: "*", schema: "public", table: "wallet_ledger"
-      }, loadCustomerProfiles)
-      .subscribe();
+    .on("postgres_changes", {
+      event: "*", schema: "public", table: "wallet_ledger"
+    }, loadCustomerProfiles)
+    .subscribe();
 
     setBackendStatus(true);
     return;
@@ -3839,27 +3847,50 @@ state.ordersHistory = [];
     }
 
     // Admin account
-    if (profileRow.role === "admin") {
+   if (profileRow.role === "admin") {
       adminAuthenticated = true;
+
       const { data: appData, error: appError } = await sb
         .from("app_state")
         .select("state")
         .eq("state_key", "main")
         .maybeSingle();
 
-     if (appError) throw appError;
-
-      if (appData?.state) {
-        const existingUsers = state.users || [];
+      if (appError) {
+        console.warn("app_state load error:", appError);
+      } else if (appData?.state && typeof appData.state === "object") {
+        const existingUsers = Array.isArray(state.users) ? state.users : [];
+        const existingTx = Array.isArray(state.txHistory) ? state.txHistory : [];
         const incomingState = { ...appData.state };
         delete incomingState.users;
         delete incomingState.txHistory;
         Object.assign(state, incomingState);
         state.users = existingUsers;
+        state.txHistory = existingTx;
       }
 
-      document.getElementById("admin-auth-screen").style.display = "none";
-      document.getElementById("admin-app-screen").style.display = "block";
+      const adminOuter = document.getElementById("admin-outer");
+      const customerOuter = document.getElementById("customer-outer");
+      const adminAuth = document.getElementById("admin-auth-screen");
+      const adminApp = document.getElementById("admin-app-screen");
+
+      if (adminOuter) adminOuter.style.display = "flex";
+      if (customerOuter) customerOuter.style.display = "none";
+      if (adminAuth) adminAuth.style.display = "none";
+      if (adminApp) adminApp.style.display = "block";
+
+      if (typeof loadCustomerProfiles === "function") {
+        await loadCustomerProfiles();
+      }
+      if (typeof renderAdminUserLines === "function") {
+        renderAdminUserLines();
+      }
+      if (typeof renderAdminTxLists === "function") {
+        renderAdminTxLists();
+      }
+      if (typeof renderAll === "function") {
+        renderAll();
+      }
     } else {
       // Customer account
      const profile = makeUserRecord({
@@ -4264,44 +4295,40 @@ function applyRouting() {
   const adminAuth = document.getElementById('admin-auth-screen');
   const adminApp = document.getElementById('admin-app-screen');
 
-  // Admin login route should render immediately, even while Supabase auth initializes.
-  adminOuter.style.display = isAdmin ? 'flex' : 'none';
-  customerOuter.style.display = isAdmin ? 'none' : (authReady ? 'flex' : 'none');
+  if (adminOuter) adminOuter.style.display = isAdmin ? 'flex' : 'none';
+  if (customerOuter) customerOuter.style.display = isAdmin ? 'none' : (authReady ? 'flex' : 'none');
 
-  if (isAdmin && !authReady) {
-    adminAuth.style.display = 'flex';
-    adminApp.style.display = 'none';
+  if (isAdmin && adminAuthenticated) {
+    if (adminAuth) adminAuth.style.display = 'none';
+    if (adminApp) adminApp.style.display = 'block';
+    if (typeof renderAdminUserLines === 'function') renderAdminUserLines();
+    if (typeof renderAdminTxLists === 'function') renderAdminTxLists();
+    return;
+  }
+
+  if (isAdmin && !adminAuthenticated) {
+    if (adminAuth) adminAuth.style.display = 'flex';
+    if (adminApp) adminApp.style.display = 'none';
+    return;
   }
 
   if (!authReady) return;
 
-  if (isAdmin && !adminAuthenticated) {
-    adminAuth.style.display = 'flex';
-    adminApp.style.display = 'none';
-  }
-
   if (!isAdmin) {
     const loggedIn = !!state.customerLoggedIn;
-
-    document.getElementById('cust-auth-screen').style.display =
-      loggedIn ? 'none' : 'flex';
-
-    document.getElementById('cust-app-screen').style.display =
-      loggedIn ? 'flex' : 'none';
+    const authEl = document.getElementById('cust-auth-screen');
+    const appEl = document.getElementById('cust-app-screen');
+    if (authEl) authEl.style.display = loggedIn ? 'none' : 'flex';
+    if (appEl) appEl.style.display = loggedIn ? 'flex' : 'none';
 
     if (loggedIn) {
       const lastPage = sessionStorage.getItem('custLastPage') || 'home';
-
-      document.querySelectorAll('#cust-app-screen .page')
-        .forEach(p => p.classList.remove('active'));
-
-      const page = document.getElementById('cust-page-' + lastPage);
+      document.querySelectorAll('#cust-app-screen .page').forEach(p => p.classList.remove('active'));
+      const page = document.getElementById('cust-page-' + lastPage) || document.getElementById('cust-page-home');
       if (page) page.classList.add('active');
-      else document.getElementById('cust-page-home')?.classList.add('active');
     }
   }
 }
-
 window.addEventListener("hashchange", applyRouting);
 window.addEventListener("popstate", applyRouting);
 // Render the requested route immediately; do not wait for auth callbacks.
