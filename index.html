@@ -4009,9 +4009,18 @@ renderAll();
     state.users = [];
   }
 
+
 await startRealtimeSync();
-  authReady = true;
-  applyRouting();
+
+// IMPORTANT: Reload VIP AFTER profile sync,
+// because profile sync may replace the customer record.
+if (state.customerLoggedIn && user?.id) {
+    await loadCustomerVipStatus(user.id);
+}
+
+authReady = true;
+applyRouting();
+
 
   if (state.customerLoggedIn) {
     renderAll();
