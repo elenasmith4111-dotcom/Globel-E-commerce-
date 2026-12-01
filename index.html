@@ -2451,61 +2451,44 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 </div> <!-- admin-page-users close -->
 
 
+<div class="card-box" id="subadmin-create-card">
+  <h4>Create New Sub-Admin</h4>
 
-<!-- SUB ADMIN MANAGEMENT START -->
-<div id="admin-page-subadmins" class="page">
-
-  <div class="card-box" id="subadmin-create-card">
-    <!-- Aapka existing Create Sub-Admin code yahan rahega -->
+  <div class="input-group">
+    <label>Sub-Admin Name</label>
+    <input
+      type="text"
+      id="new-subadmin-name"
+      placeholder="Enter Sub-Admin name"
+    >
   </div>
 
-  <div class="card-box" id="subadmin-list-card" style="margin-top:15px;">
-    <h4>Sub-Admin List</h4>
-    <div id="admin-subadmin-list">
-      Loading Sub-Admins...
-    </div>
+  <div class="input-group">
+    <label>Email Address</label>
+    <input
+      type="email"
+      id="new-subadmin-email"
+      placeholder="Enter email address"
+    >
   </div>
 
-  <!-- EDIT PANEL YAHAN PASTE KAREIN -->
-  <div class="card-box" id="subadmin-edit-panel" style="display:none; margin-top:15px;">
-    <h4>Edit Sub-Admin</h4>
-
-    <div class="input-group">
-      <label>Name</label>
-      <input type="text" id="edit-subadmin-name" placeholder="Sub-Admin name">
-    </div>
-
-    <div class="input-group">
-      <label>Email</label>
-      <input type="email" id="edit-subadmin-email" placeholder="Email">
-    </div>
-
-    <div class="input-group">
-      <label>New Password</label>
-      <input type="password" id="edit-subadmin-password"
-        placeholder="Blank chhorein agar password change nahi karna">
-    </div>
-
-    <div class="input-group">
-      <label>Referral Code</label>
-      <input type="text" id="edit-subadmin-referral"
-        placeholder="Referral code" maxlength="20">
-    </div>
-
-    <button type="button" class="btn-primary" onclick="saveSubadminEdit()">
-      Save Changes
-    </button>
-
-    <button type="button" class="btn-primary"
-      style="background:#777; margin-top:8px;"
-      onclick="cancelSubadminEdit()">
-      Cancel
-    </button>
+  <div class="input-group">
+    <label>Password</label>
+    <input
+      type="password"
+      id="new-subadmin-password"
+      placeholder="Enter password"
+    >
   </div>
 
+  <button
+    type="button"
+    class="btn-primary"
+    onclick="createSubadminAccount()"
+  >
+    Create Sub-Admin
+  </button>
 </div>
-<!-- SUB ADMIN MANAGEMENT END -->
-
 <!-- SUB ADMIN MANAGEMENT END -->
 
 <div id="admin-page-order-management" class="page">
