@@ -3913,27 +3913,35 @@ state.ordersHistory = [];
     }
 
     // Admin account
-   if (profileRow.role === "admin") {
-      adminAuthenticated = true;
+if (
+  profileRow.role === "admin" ||
+  profileRow.role === "subadmin"
+) {
+  adminAuthenticated = true;
+  window.currentAdminRole = profileRow.role;      adminAuthenticated = true;
 
-      const { data: appData, error: appError } = await sb
-        .from("app_state")
-        .select("state")
-        .eq("state_key", "main")
-        .maybeSingle();
+     if (profileRow.role === "admin") {
+  const { data: appData, error: appError } = await sb
+    .from("app_state")
+    .select("state")
+    .eq("state_key", "main")
+    .maybeSingle();
 
-      if (appError) {
-        console.warn("app_state load error:", appError);
-      } else if (appData?.state && typeof appData.state === "object") {
-        const existingUsers = Array.isArray(state.users) ? state.users : [];
-        const existingTx = Array.isArray(state.txHistory) ? state.txHistory : [];
-        const incomingState = { ...appData.state };
-        delete incomingState.users;
-        delete incomingState.txHistory;
-        Object.assign(state, incomingState);
-        state.users = existingUsers;
-        state.txHistory = existingTx;
-      }
+  if (appError) {
+    console.warn("app_state load error:", appError);
+  } else if (appData?.state && typeof appData.state === "object") {
+    const existingUsers = Array.isArray(state.users) ? state.users : [];
+    const existingTx = Array.isArray(state.txHistory) ? state.txHistory : [];
+    const incomingState = { ...appData.state };
+
+    delete incomingState.users;
+    delete incomingState.txHistory;
+
+    Object.assign(state, incomingState);
+    state.users = existingUsers;
+    state.txHistory = existingTx;
+  }
+}
 
       const adminOuter = document.getElementById("admin-outer");
       const customerOuter = document.getElementById("customer-outer");
@@ -7339,70 +7347,101 @@ if (Boolean(u.withdrawBlocked || u.wdBlock)) {
     );
   }
 }
+
 async function decideAdminTx(id, decision) {
-  const tx = (state.txHistory || []).find(t => String(t.id) === String(id));
+  const tx = (state.txHistory || []).find(
+    t => String(t.id) === String(id)
+  );
+
   const currentStatus = String(tx?.status || "Pending").toLowerCase();
+
   if (!tx || currentStatus !== "pending") return;
 
-  const targetUser = (state.users || []).find(x => x.id === tx.userId);
-  const amt = Number(tx.amount || 0);
+  if (!["Approved", "Rejected"].includes(decision)) {
+    alert("Invalid decision.");
+    return;
+  }
+
+  const targetUser = (state.users || []).find(
+    x => String(x.id) === String(tx.userId)
+  );
 
   try {
+    let newBalance = null;
+
     if (tx.type === "Deposit") {
       if (decision === "Approved") {
-        const { data, error } = await sb.rpc("admin_approve_deposit", {
-          p_request_id: id
-        });
-        if (error) throw error;
+        const { data, error } = await sb.rpc(
+          "admin_approve_deposit",
+          { p_request_id: id }
+        );
 
-        if (targetUser && data !== null && data !== undefined && Number.isFinite(Number(data))) {
-          targetUser.balance = Number(data);
-        } else if (targetUser && amt > 0) {
-          targetUser.balance = Number(targetUser.balance || 0) + amt;
-        }
-      } else if (decision === "Rejected") {
-        const { error } = await sb.rpc("admin_reject_deposit", {
-          p_request_id: id
-        });
+        if (error) throw error;
+        newBalance = data;
+
+      } else {
+        const { error } = await sb.rpc(
+          "admin_reject_deposit",
+          { p_request_id: id }
+        );
+
         if (error) throw error;
       }
+
     } else if (tx.type === "Withdraw") {
-      const { error: wdUpdErr } = await sb
-        .from("withdraw_requests")
-        .update({ status: decision.toLowerCase() })
-        .eq("id", id);
-      if (wdUpdErr) throw wdUpdErr;
-
-      if (decision === "Rejected" && tx.userId && amt > 0 && typeof creditLedgerEntry === "function") {
-        const refundedBal = await creditLedgerEntry(tx.userId, Math.abs(amt), "withdraw_refund");
-        if (targetUser && Number.isFinite(Number(refundedBal))) {
-          targetUser.balance = Number(refundedBal);
+      const { data, error } = await sb.rpc(
+        "admin_decide_withdraw",
+        {
+          p_request_id: id,
+          p_decision: decision.toLowerCase()
         }
-      }
+      );
+
+      if (error) throw error;
+      newBalance = data;
+
+    } else {
+      throw new Error("Unknown transaction type.");
+    }
+
+    if (
+      targetUser &&
+      newBalance !== null &&
+      newBalance !== undefined &&
+      Number.isFinite(Number(newBalance))
+    ) {
+      targetUser.balance = Number(newBalance);
     }
 
     tx.status = decision;
+
     if (targetUser && Array.isArray(targetUser.transactions)) {
-      const uTx = targetUser.transactions.find(item => String(item.id) === String(id));
-      if (uTx) uTx.status = decision;
+      const userTx = targetUser.transactions.find(
+        item => String(item.id) === String(id)
+      );
+
+      if (userTx) userTx.status = decision;
     }
 
     if (typeof syncLiveTransactionsFromSupabase === "function") {
       await syncLiveTransactionsFromSupabase();
     }
-    if (typeof renderAll === "function") {
-      renderAll();
-    } else {
+
+    if (typeof renderAdminTxLists === "function") {
       renderAdminTxLists();
     }
-    if (typeof saveState === "function") saveState();
+
+    if (typeof renderAdminOrderManagement === "function") {
+      renderAdminOrderManagement();
+    }
+
     alert(`${tx.type} ${decision.toLowerCase()} successfully!`);
+
   } catch (err) {
     console.error("Admin TX decision error:", err);
     alert(err.message || "Could not update request.");
   }
 }
-
   
 
     function closeModal() {
@@ -7410,12 +7449,13 @@ async function decideAdminTx(id, decision) {
     }
 
     // ==================== ADMIN AUTH, TX APPROVE/REJECT & SETTINGS ====================
-  async function handleAdminLogin() {
-  const email = document.getElementById("admin-login-user").value.trim().toLowerCase();
-  const password = document.getElementById("admin-login-pass").value;
+ 
+async function handleAdminLogin() {
+  const email = document.getElementById("admin-email")?.value.trim();
+  const password = document.getElementById("admin-password")?.value;
 
   if (!email || !password) {
-    alert("Please enter admin email and password.");
+    alert("Please enter email and password.");
     return;
   }
 
@@ -7427,26 +7467,33 @@ async function decideAdminTx(id, decision) {
 
     if (error) throw error;
 
+    if (!data.user) {
+      throw new Error("Login failed. Please try again.");
+    }
+
     const { data: profile, error: profileError } = await sb
       .from("profiles")
-      .select("id, role")
+      .select("id, email, role, display_name")
       .eq("id", data.user.id)
       .single();
 
     if (profileError) throw profileError;
 
-    if (profile.role !== "admin") {
+    if (!["admin", "subadmin"].includes(profile.role)) {
       await sb.auth.signOut();
-      throw new Error("This account does not have admin access.");
+      alert("This account does not have Admin or Sub-Admin access.");
+      return;
     }
 
-    console.log("Admin authenticated:", data.user.id);
-loadAdminVipOverview();
-startAdminVipRealtime();
+    window.currentAdminRole = profile.role;
+    window.currentAdminId = profile.id;
+    adminAuthenticated = true;
 
-  } catch (err) {
-    console.error("Admin login error:", err);
-    alert(err.message || "Admin login failed.");
+    await handleSupabaseAuth(data.user);
+
+  } catch (error) {
+    console.error("Admin login error:", error);
+    alert(error.message || "Login failed.");
   }
 }
 
