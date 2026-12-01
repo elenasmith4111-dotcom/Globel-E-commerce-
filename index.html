@@ -8498,6 +8498,51 @@ async function loadSubadmins() {
     container.textContent = "Error: " + err.message;
   }
 }
+
+
+document.getElementById("admin-subadmin-list")?.addEventListener("click", async function(event) {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+
+  const card = button.closest(".subadmin-card");
+  if (!card) return;
+
+  const id = card.dataset.subadminId;
+  const action = button.dataset.action;
+
+  if (action === "copy") {
+    const linkInput = card.querySelector(".subadmin-link-input");
+    if (!linkInput) return;
+
+    try {
+      await navigator.clipboard.writeText(linkInput.value);
+      alert("Referral link copied!");
+    } catch (err) {
+      alert("Could not copy link: " + err.message);
+    }
+    return;
+  }
+
+  if (action === "edit") {
+    const name = card.querySelector(".subadmin-name")?.textContent || "";
+    const email = card.querySelector(".subadmin-email")?.textContent || "";
+
+    await editSubadmin(id, name, email);
+    return;
+  }
+
+  if (action === "status") {
+    await changeSubadminStatus(id, button.dataset.active === "true");
+    return;
+  }
+
+  if (action === "delete") {
+    const name = card.querySelector(".subadmin-name")?.textContent || "";
+    await deleteSubadmin(id, name);
+  }
+});
+
+
 async function callSubadminFunction(payload) {
   const { data: sessionData } = await sb.auth.getSession();
   const token = sessionData?.session?.access_token;
