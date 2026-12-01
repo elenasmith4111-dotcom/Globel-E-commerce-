@@ -8361,6 +8361,110 @@ async function loadSubadmins() {
   }
 }
 
+async function callSubadminFunction(payload) {
+  const { data: sessionData } = await sb.auth.getSession();
+  const token = sessionData?.session?.access_token;
+
+  if (!token) throw new Error("Please login as Main Admin.");
+
+  const { data, error } = await sb.functions.invoke(
+    "create-subadmin",
+    {
+      body: payload,
+      headers: {
+        Authorization: "Bearer " + token
+      }
+    }
+  );
+
+  if (error) throw error;
+  if (!data?.success) throw new Error(data?.error || "Action failed");
+
+  return data;
+}
+
+
+// EDIT NAME, EMAIL AND PASSWORD
+async function editSubadmin(id, oldName, oldEmail) {
+  const name = prompt("Enter new Sub-Admin name:", oldName);
+  if (name === null) return;
+
+  const email = prompt("Enter new Sub-Admin email:", oldEmail);
+  if (email === null) return;
+
+  const password = prompt(
+    "Enter new password (minimum 6 characters), or leave blank to keep current password:"
+  );
+  if (password === null) return;
+
+  try {
+    await callSubadminFunction({
+      action: "update",
+      subadmin_id: id,
+      name: name.trim(),
+      email: email.trim(),
+      ...(password.trim() ? { password: password.trim() } : {})
+    });
+
+    alert("Sub-Admin details updated successfully.");
+    await loadSubadmins();
+
+  } catch (err) {
+    console.error("Edit Sub-Admin error:", err);
+    alert("Update failed: " + err.message);
+  }
+}
+
+
+// ACTIVATE / DEACTIVATE
+async function changeSubadminStatus(id, active) {
+  const actionText = active ? "activate" : "deactivate";
+
+  if (!confirm("Are you sure you want to " + actionText + " this Sub-Admin?")) {
+    return;
+  }
+
+  try {
+    await callSubadminFunction({
+      action: "status",
+      subadmin_id: id,
+      active: active
+    });
+
+    alert(active ? "Sub-Admin activated." : "Sub-Admin deactivated.");
+    await loadSubadmins();
+
+  } catch (err) {
+    console.error("Sub-Admin status error:", err);
+    alert("Status update failed: " + err.message);
+  }
+}
+
+
+// DELETE SUB-ADMIN
+async function deleteSubadmin(id, name) {
+  const confirmed = confirm(
+    "DELETE Sub-Admin: " + name +
+    "?\n\nThis removes the Sub-Admin account and referral. Customer and financial records will be preserved, but their assignments will be removed."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await callSubadminFunction({
+      action: "delete",
+      subadmin_id: id
+    });
+
+    alert("Sub-Admin deleted successfully.");
+    await loadSubadmins();
+
+  } catch (err) {
+    console.error("Delete Sub-Admin error:", err);
+    alert("Delete failed: " + err.message);
+  }
+}
+
 </script>
 </body>
 </html>
