@@ -4447,11 +4447,19 @@ if (notifArea) {
     notifArea.innerHTML = `
       <div class="admin-push-notif" style="position:sticky; top:54px; z-index:80; border-left:4px solid #d97706; box-shadow:0 4px 12px rgba(120,53,15,0.14);">
         <div style="width:100%;">
-          <strong style="display:block; margin-bottom:3px; font-size:12px; color:#92400e;">
+          <strong style="display:block; margin-bottom:4px; font-size:12px; color:#92400e;">
             <i class="fa-solid fa-bell"></i> Admin Notice
           </strong>
-          <div style="font-size:12px; line-height:1.45; color:#78350f;">
+          <div style="font-size:12px; line-height:1.5; color:#78350f; margin-bottom:10px;">
             ${escapeLuckyText(notice)}
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button type="button" class="btn-sm" style="background:#059669; padding:7px 14px;" onclick="acceptAdminVipNotice()">
+              <i class="fa-solid fa-check"></i> Yes
+            </button>
+            <button type="button" class="btn-sm" style="background:#64748b; padding:7px 14px;" onclick="cancelAdminVipNotice()">
+              <i class="fa-solid fa-xmark"></i> Cancel
+            </button>
           </div>
         </div>
       </div>
@@ -7799,7 +7807,118 @@ window.handleCustLogout = async function () {
         alert("Logout error: " + err.message);
     }
 };
+async function acceptAdminVipNotice() {
+  const u = typeof getActiveUser === "function" ? getActiveUser() : null;
+  if (!u || !u.id || typeof sb === "undefined" || !sb) return;
 
+  try {
+    // 1. VIP 1 membership active karein
+    const { error: vipErr } = await sb
+      .from("vip_memberships")
+      .upsert({
+        user_id: u.id,
+        vip_level: "VIP 1",
+        is_active: true,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+
+    if (vipErr) throw vipErr;
+
+    // 2. Profile metadata update aur notification clear karein
+    const { data: profRow, error: readErr } = await sb
+      .from("profiles")
+      .select("metadata")
+      .eq("id", u.id)
+      .single();
+
+    if (readErr) throw readErr;
+
+    const nextMeta = {
+      ...(profRow?.metadata || {}),
+      vipLevel: "VIP 1",
+      vipActive: true,
+      tier: "VIP 1",
+      totalTasks: 5,
+      completedTasks: 0,
+      tasksCompleted: 0,
+      todayEarn: 0,
+      todayCommission: 0,
+      adminNotification: "",
+      productRevealed: false,
+      pendingTaskCommission: null
+    };
+
+    delete nextMeta.balance;
+    delete nextMeta.id;
+    delete nextMeta.email;
+    delete nextMeta.loginPassword;
+
+    const { error: updErr } = await sb
+      .from("profiles")
+      .update({ metadata: nextMeta })
+      .eq("id", u.id);
+
+    if (updErr) throw updErr;
+
+    // 3. Local state update karein
+    u.vipLevel = "VIP 1";
+    u.vipActive = true;
+    u.tier = "VIP 1";
+    u.totalTasks = 5;
+    u.completedTasks = 0;
+    u.tasksCompleted = 0;
+    u.todayEarn = 0;
+    u.todayCommission = 0;
+    u.adminNotification = "";
+    u.productRevealed = false;
+    u.pendingTaskCommission = null;
+
+    if (typeof renderAll === "function") renderAll();
+    alert("Congratulations! Your VIP 1 Membership is now Active (5 Tasks).");
+  } catch (err) {
+    console.error("VIP activation error:", err);
+    alert("Failed to activate VIP membership: " + (err.message || err));
+  }
+}
+
+async function cancelAdminVipNotice() {
+  const u = typeof getActiveUser === "function" ? getActiveUser() : null;
+  if (!u || !u.id || typeof sb === "undefined" || !sb) return;
+
+  try {
+    const { data: profRow, error: readErr } = await sb
+      .from("profiles")
+      .select("metadata")
+      .eq("id", u.id)
+      .single();
+
+    if (readErr) throw readErr;
+
+    const nextMeta = {
+      ...(profRow?.metadata || {}),
+      adminNotification: ""
+    };
+
+    delete nextMeta.balance;
+    delete nextMeta.id;
+    delete nextMeta.email;
+    delete nextMeta.loginPassword;
+
+    const { error: updErr } = await sb
+      .from("profiles")
+      .update({ metadata: nextMeta })
+      .eq("id", u.id);
+
+    if (updErr) throw updErr;
+
+    u.adminNotification = "";
+    if (typeof renderAll === "function") renderAll();
+  } catch (err) {
+    console.error("Cancel notice error:", err);
+    u.adminNotification = "";
+    if (typeof renderAll === "function") renderAll();
+  }
+}
 </script>
 </body>
 </html>
