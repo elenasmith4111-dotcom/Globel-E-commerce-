@@ -4376,6 +4376,14 @@ const luckyOrderSlot = null;
   document.getElementById('grab-today-earn').innerText = '+$' + u.todayEarn.toFixed(2);
   const todayProfit = Number(u.todayEarn || 0);
 
+console.log("DASHBOARD TASK DEBUG:", {
+  vipLevel: u.vipLevel,
+  vipActive: u.vipActive,
+  storedLimit: u.totalTasks,
+  calculatedLimit: getCustomerTaskLimit(u),
+  completed: u.completedTasks
+});
+
   const todayProfitEl = document.getElementById('profile-today-profit');
   if (todayProfitEl) {
     todayProfitEl.textContent = '$' + todayProfit.toFixed(2);
