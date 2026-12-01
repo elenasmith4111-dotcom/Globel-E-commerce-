@@ -2506,6 +2506,7 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 </div>
 <!-- SUB ADMIN MANAGEMENT END -->
 
+<!-- SUB ADMIN MANAGEMENT END -->
 
 <div id="admin-page-order-management" class="page">
   <div class="card-box">
@@ -3552,15 +3553,15 @@ if (
         delete incomingState.txHistory;
         Object.assign(state, incomingState);
         state.users = existingUsers;
-          if (typeof renderAdminUserLines === "function") {
+      }
+      if (typeof renderAdminUserLines === "function") {
         renderAdminUserLines();
       }
 
       if (typeof renderAdminTxLists === "function") {
         renderAdminTxLists();
       }
-    }
-  };
+    };
 
     const loadCustomerProfiles = async () => {
       const { data: profiles, error } = await sb
@@ -3706,6 +3707,7 @@ if (myProfile.role === "admin") {
 setBackendStatus(true);
 return;
 }
+
   // Customer session: load own profile and calculate live balance from wallet ledger.
   const loadMyProfile = async () => {
   
@@ -3783,16 +3785,13 @@ if (!vipData) {
 
 // VIP status: Supabase membership row has priority.
 // If no row exists, preserve the existing profile status.
+// vip_memberships is the source of truth for customer VIP status.
+// Missing membership row means Regular / Inactive; do not trust stale metadata.
 const freshVipLevel = String(
-    (vipData && vipData.vip_level) ||
-    data.metadata?.vipLevel ||
-    latestRecord.vipLevel ||
-    "Regular"
+    vipData?.vip_level || "Regular"
 ).trim();
 
-const freshVipActive = vipData
-    ? vipData.is_active === true
-    : Boolean(data.metadata?.vipActive ?? latestRecord.vipActive ?? false);
+const freshVipActive = vipData?.is_active === true;
 
 const vipLimit = getCustomerTaskLimit({
     vipLevel: freshVipLevel,
@@ -3865,6 +3864,10 @@ delete record.withdrawPassword;
 state.users = [record];
 state.activeUserId = user.id;
 state.customerLoggedIn = true;
+
+// Every customer login opens the grabbing page.
+// Its VIP/Regular mode and task limit come from vip_memberships above.
+sessionStorage.setItem("custLastPage", "grabbing");
 
 applyRouting();
 renderAll();
@@ -4283,6 +4286,9 @@ await startRealtimeSync();
 // because profile sync may replace the customer record.
 if (state.customerLoggedIn && user?.id) {
     await loadCustomerVipStatus(user.id);
+
+    // Ensure the latest verified membership is applied before routing.
+    sessionStorage.setItem("custLastPage", "grabbing");
 }
 
 authReady = true;
