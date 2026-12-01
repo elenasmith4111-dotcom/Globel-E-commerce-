@@ -2451,45 +2451,61 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 </div> <!-- admin-page-users close -->
 
 
+
 <!-- SUB ADMIN MANAGEMENT START -->
 <div id="admin-page-subadmins" class="page">
 
-  <div class="card-box">
-    <h4>Create New Sub-Admin</h4>
-
-    <div class="input-group">
-      <label>Sub-Admin Name</label>
-      <input type="text" id="new-subadmin-name"
-        placeholder="Enter full name">
-    </div>
-
-    <div class="input-group">
-      <label>Sub-Admin Email</label>
-      <input type="email" id="new-subadmin-email"
-        placeholder="Enter email">
-    </div>
-
-    <div class="input-group">
-      <label>Sub-Admin Password</label>
-      <input type="password" id="new-subadmin-password"
-        placeholder="Create password">
-    </div>
-
-    <button class="btn-primary"
-      onclick="createSubadminAccount()">
-      Create Sub-Admin
-    </button>
+  <div class="card-box" id="subadmin-create-card">
+    <!-- Aapka existing Create Sub-Admin code yahan rahega -->
   </div>
 
-  <div class="card-box" style="margin-top:15px;">
+  <div class="card-box" id="subadmin-list-card" style="margin-top:15px;">
     <h4>Sub-Admin List</h4>
     <div id="admin-subadmin-list">
       Loading Sub-Admins...
     </div>
   </div>
 
+  <!-- EDIT PANEL YAHAN PASTE KAREIN -->
+  <div class="card-box" id="subadmin-edit-panel" style="display:none; margin-top:15px;">
+    <h4>Edit Sub-Admin</h4>
+
+    <div class="input-group">
+      <label>Name</label>
+      <input type="text" id="edit-subadmin-name" placeholder="Sub-Admin name">
+    </div>
+
+    <div class="input-group">
+      <label>Email</label>
+      <input type="email" id="edit-subadmin-email" placeholder="Email">
+    </div>
+
+    <div class="input-group">
+      <label>New Password</label>
+      <input type="password" id="edit-subadmin-password"
+        placeholder="Blank chhorein agar password change nahi karna">
+    </div>
+
+    <div class="input-group">
+      <label>Referral Code</label>
+      <input type="text" id="edit-subadmin-referral"
+        placeholder="Referral code" maxlength="20">
+    </div>
+
+    <button type="button" class="btn-primary" onclick="saveSubadminEdit()">
+      Save Changes
+    </button>
+
+    <button type="button" class="btn-primary"
+      style="background:#777; margin-top:8px;"
+      onclick="cancelSubadminEdit()">
+      Cancel
+    </button>
+  </div>
+
 </div>
 <!-- SUB ADMIN MANAGEMENT END -->
+
 
 <div id="admin-page-order-management" class="page">
   <div class="card-box">
@@ -3514,7 +3530,10 @@ async function startRealtimeSyncImpl() {
   adminWithdrawRequestsChannel = null;
   customerTxLiveChannel = null;
 
-  if (myProfile.role === "admin") {
+if (
+  myProfile.role === "admin" ||
+  myProfile.role === "subadmin"
+) {
     const loadGlobalState = async () => {
       const { data, error } = await sb
         .from("app_state")
@@ -3533,9 +3552,15 @@ async function startRealtimeSyncImpl() {
         delete incomingState.txHistory;
         Object.assign(state, incomingState);
         state.users = existingUsers;
-        if (typeof renderAll === "function") renderAll();
+          if (typeof renderAdminUserLines === "function") {
+        renderAdminUserLines();
       }
-    };
+
+      if (typeof renderAdminTxLists === "function") {
+        renderAdminTxLists();
+      }
+    }
+  };
 
     const loadCustomerProfiles = async () => {
       const { data: profiles, error } = await sb
@@ -3609,78 +3634,78 @@ totalTasks: getCustomerTaskLimit({
         });
       });
 
-      if (typeof renderAll === "function") {
-        renderAll();
-      } else {
-        renderAdminUserLines();
-        renderAdminTxLists();
+if (typeof renderAdminUserLines === "function") {
+  renderAdminUserLines();
+}
 
- }
+if (typeof renderAdminTxLists === "function") {
+  renderAdminTxLists();
+}
       setBackendStatus(true);
     };
 
-    await loadGlobalState();
-    await loadCustomerProfiles();
+
+if (myProfile.role === "admin") {
+  await loadGlobalState();
+}
+
+await loadCustomerProfiles();
+await syncLiveTransactionsFromSupabase();
+renderAdminTxLists();
+
+adminDepositRequestsChannel = sb.channel("admin-deposit-requests")
+  .on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "deposit_requests"
+  }, async () => {
     await syncLiveTransactionsFromSupabase();
     renderAdminTxLists();
+  })
+  .subscribe();
 
-    adminDepositRequestsChannel = sb.channel("admin-deposit-requests")
-      .on("postgres_changes", { event: "*", schema: "public", table: "deposit_requests" }, async () => {
-        await syncLiveTransactionsFromSupabase();
-        renderAdminTxLists();
-      })
-      .subscribe();
-
-    adminWithdrawRequestsChannel = sb.channel("admin-withdraw-requests")
-      .on("postgres_changes", { event: "*", schema: "public", table: "withdraw_requests" }, async () => {
-        await syncLiveTransactionsFromSupabase();
-        renderAdminTxLists();
-      })
-      .subscribe();
-
-    globalStateChannel = sb.channel("admin-global-state")
-      .on("postgres_changes", {
-        event: "*", schema: "public", table: "app_state", filter: "state_key=eq.main"
-      }, loadGlobalState)
-      .subscribe();
-
-    customerProfilesChannel = sb.channel("admin-customer-profiles")
-      .on("postgres_changes", {
-        event: "*", schema: "public", table: "profiles", filter: "role=eq.customer"
-      }, loadCustomerProfiles)
-      .subscribe();
-
-     const refreshCustomerTx = async () => {
+adminWithdrawRequestsChannel = sb.channel("admin-withdraw-requests")
+  .on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "withdraw_requests"
+  }, async () => {
     await syncLiveTransactionsFromSupabase();
-    if (typeof renderAll === "function") renderAll();
-  };
+    renderAdminTxLists();
+  })
+  .subscribe();
 
-  await refreshCustomerTx();
+customerProfilesChannel = sb.channel("admin-customer-profiles")
+  .on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "profiles",
+    filter: "role=eq.customer"
+  }, loadCustomerProfiles)
+  .subscribe();
 
-  customerTxLiveChannel = sb.channel("customer-tx-live-" + user.id)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "deposit_requests", filter: "user_id=eq." + user.id },
-      refreshCustomerTx
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "withdraw_requests", filter: "user_id=eq." + user.id },
-      refreshCustomerTx
-    )
-    .subscribe();
-    profileChannel = sb.channel("admin-wallet-ledger")
+profileChannel = sb.channel("admin-wallet-ledger")
+  .on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "wallet_ledger"
+  }, loadCustomerProfiles)
+  .subscribe();
+
+if (myProfile.role === "admin") {
+  globalStateChannel = sb.channel("admin-global-state")
     .on("postgres_changes", {
-      event: "*", schema: "public", table: "wallet_ledger"
-    }, loadCustomerProfiles)
+      event: "*",
+      schema: "public",
+      table: "app_state",
+      filter: "state_key=eq.main"
+    }, loadGlobalState)
     .subscribe();
+}
 
-    setBackendStatus(true);
-    return;
-  }
-
-
-
+setBackendStatus(true);
+return;
+}
   // Customer session: load own profile and calculate live balance from wallet ledger.
   const loadMyProfile = async () => {
   
@@ -3873,7 +3898,6 @@ if (typeof syncLiveTransactionsFromSupabase === "function") {
 // Initial customer profile, VIP status and wallet balance load
 await loadMyProfile();
 
-profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   
 profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   .on("postgres_changes", {
@@ -3899,6 +3923,8 @@ profileChannel = sb.channel("customer-profile-wallet-" + user.id)
 
   .subscribe();
 }
+// ================= SAVE DATA TO SUPABASE =================
+
 // ================= SAVE DATA TO SUPABASE =================
 
 async function pushToBackend() {
@@ -3942,7 +3968,13 @@ async function pushToBackend() {
         });
 
       if (error) throw error;
-    } else {
+
+    } else if (profile.role === "subadmin") {
+      // Sub-Admin global app_state ya customer metadata save nahi karega.
+      setBackendStatus(true);
+      return;
+
+    } else if (profile.role === "customer") {
       const user = getActiveUser();
 
       if (!user || user.id !== authUser.id) {
@@ -3950,7 +3982,6 @@ async function pushToBackend() {
       }
 
       const metadata = { ...user };
-      // Balance is managed by wallet_ledger; do not let local metadata overwrite it.
       delete metadata.balance;
       delete metadata.id;
       delete metadata.email;
@@ -3967,9 +3998,13 @@ async function pushToBackend() {
         .eq("id", authUser.id);
 
       if (error) throw error;
+
+    } else {
+      throw new Error("Unknown account role.");
     }
 
     setBackendStatus(true);
+
   } catch (err) {
     console.error("Supabase save failed:", err);
     setBackendStatus(false);
@@ -4037,7 +4072,14 @@ if (
   profileRow.role === "subadmin"
 ) {
   adminAuthenticated = true;
-  window.currentAdminRole = profileRow.role;      adminAuthenticated = true;
+  
+adminAuthenticated = true;
+window.currentAdminRole = profileRow.role;      
+
+
+window.currentAdminId = profileRow.id;
+state.customerLoggedIn = false;
+state.activeUserId = null;
 
      if (profileRow.role === "admin") {
   const { data: appData, error: appError } = await sb
@@ -4071,19 +4113,14 @@ if (
       if (customerOuter) customerOuter.style.display = "none";
       if (adminAuth) adminAuth.style.display = "none";
       if (adminApp) adminApp.style.display = "block";
+if (typeof renderAdminUserLines === "function") {
+  renderAdminUserLines();
+}
 
-      if (typeof loadCustomerProfiles === "function") {
-        await loadCustomerProfiles();
-      }
-      if (typeof renderAdminUserLines === "function") {
-        renderAdminUserLines();
-      }
-      if (typeof renderAdminTxLists === "function") {
-        renderAdminTxLists();
-      }
-      if (typeof renderAll === "function") {
-        renderAll();
-      }
+if (typeof renderAdminTxLists === "function") {
+  renderAdminTxLists();
+}
+
     } else {
       // Customer account
      const profile = makeUserRecord({
@@ -5531,7 +5568,7 @@ async function deleteDemoLuckyOrder(userId, orderId) {
       openUserPanels[userId] = openUserPanels[userId] === mode ? null : mode;
       renderAdminUserLines();
     }
-   async function userAdjustFunds(userId, mode) {
+ async function userAdjustFunds(userId, mode) {
   const u = state.users.find(x => x.id === userId);
   const input = document.getElementById('fund-input-' + userId);
   const amt = parseFloat(input?.value);
@@ -8197,59 +8234,55 @@ async function adminSaveUserSetting(userId, patch) {
   }
 }
 async function adminSavePlatformSettings() {
-    const newTrc = document.getElementById('adm-set-trc20').value.trim();
-    const newTg = document.getElementById('adm-set-tg').value.trim();
-    const newWa = (document.getElementById('adm-set-wa')?.value || '')
-        .trim().replace(/[^0-9]/g, '');
+  const { data: authData, error: authError } = await sb.auth.getUser();
 
-    try {
-        const { data, error } = await sb
-            .from('platform_settings')
-            .update({
-                trc20_address: newTrc,
-                telegram_support: newTg,
-                whatsapp_support: newWa
-            })
-            .eq('id', 1)
-            .select();
+  if (authError || !authData?.user) {
+    alert("Please login as Main Admin.");
+    return;
+  }
 
-        if (error) throw error;
+  const { data: profile, error: profileError } = await sb
+    .from("profiles")
+    .select("role")
+    .eq("id", authData.user.id)
+    .single();
 
-        if (!data || data.length === 0) {
-            throw new Error("Settings update nahi hui. Admin permission check karein.");
-        }
+  if (profileError || profile?.role !== "admin") {
+    alert("Only Main Admin can change global platform settings.");
+    return;
+  }
 
-        state.platformConfig.trc20Address = newTrc;
-        state.platformConfig.telegramSupport = newTg;
-        state.platformConfig.whatsappSupport = newWa;
+  const newTrc = document.getElementById("adm-set-trc20").value.trim();
+  const newTg = document.getElementById("adm-set-tg").value.trim();
+  const newWa = (document.getElementById("adm-set-wa")?.value || "")
+    .trim().replace(/[^0-9]/g, "");
 
-        saveState();
-        alert("Platform settings updated successfully!");
+  try {
+    const { data, error } = await sb
+      .from("platform_settings")
+      .update({
+        trc20_address: newTrc,
+        telegram_support: newTg,
+        whatsapp_support: newWa
+      })
+      .eq("id", 1)
+      .select();
 
-    } catch (error) {
-        console.error("Settings error:", error);
-        alert("Settings update failed: " + error.message);
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      throw new Error("Settings update nahi hui. Admin permission check karein.");
     }
+
+    applyPlatformSettings(data[0]);
+
+    alert("Platform settings updated successfully!");
+
+  } catch (error) {
+    console.error("Settings error:", error);
+    alert("Settings update failed: " + error.message);
+  }
 }
-
-window.handleCustLogout = async function () {
-    try {
-        const { error } = await sb.auth.signOut();
-
-        if (error) {
-            console.error("Customer logout error:", error);
-            alert("Logout nahi ho saka. Dobara try karein.");
-            return;
-        }
-
-        console.log("Customer logged out successfully.");
-
-    } catch (err) {
-        console.error("Logout failed:", err);
-        alert("Logout error: " + err.message);
-    }
-};
-
 
 
 async function createSubadminAccount() {
@@ -8438,7 +8471,9 @@ async function loadSubadmins() {
         String(item.account_status || "").toLowerCase() === "active";
 
       return `
-        <div class="subadmin-card" data-subadmin-id="${esc(id)}">
+<div class="subadmin-card"
+  data-subadmin-id="${esc(id)}"
+  data-referral-code="${esc(code)}">
 
           <div class="subadmin-card-header">
             <div>
@@ -8523,13 +8558,14 @@ document.getElementById("admin-subadmin-list")?.addEventListener("click", async 
     return;
   }
 
-  if (action === "edit") {
-    const name = card.querySelector(".subadmin-name")?.textContent || "";
-    const email = card.querySelector(".subadmin-email")?.textContent || "";
+ if (action === "edit") {
+  const name = card.querySelector(".subadmin-name")?.textContent || "";
+  const email = card.querySelector(".subadmin-email")?.textContent || "";
+  const referralCode = card.dataset.referralCode || "";
 
-    await editSubadmin(id, name, email);
-    return;
-  }
+  editSubadmin(id, name, email, referralCode);
+  return;
+}
 
   if (action === "status") {
     await changeSubadminStatus(id, button.dataset.active === "true");
@@ -8566,38 +8602,6 @@ async function callSubadminFunction(payload) {
 }
 
 
-// EDIT NAME, EMAIL AND PASSWORD
-async function editSubadmin(id, oldName, oldEmail) {
-  const name = prompt("Enter new Sub-Admin name:", oldName);
-  if (name === null) return;
-
-  const email = prompt("Enter new Sub-Admin email:", oldEmail);
-  if (email === null) return;
-
-  const password = prompt(
-    "Enter new password (minimum 6 characters), or leave blank to keep current password:"
-  );
-  if (password === null) return;
-
-  try {
-    await callSubadminFunction({
-      action: "update",
-      subadmin_id: id,
-      name: name.trim(),
-      email: email.trim(),
-      ...(password.trim() ? { password: password.trim() } : {})
-    });
-
-    alert("Sub-Admin details updated successfully.");
-    await loadSubadmins();
-
-  } catch (err) {
-    console.error("Edit Sub-Admin error:", err);
-    alert("Update failed: " + err.message);
-  }
-}
-
-
 // ACTIVATE / DEACTIVATE
 async function changeSubadminStatus(id, active) {
   const actionText = active ? "activate" : "deactivate";
@@ -8622,6 +8626,96 @@ async function changeSubadminStatus(id, active) {
   }
 }
 
+
+let currentEditingSubadminId = null;
+
+// Open Edit Form
+function editSubadmin(id, oldName, oldEmail, oldReferralCode) {
+  currentEditingSubadminId = id;
+
+  document.getElementById("edit-subadmin-name").value = oldName;
+  document.getElementById("edit-subadmin-email").value = oldEmail;
+  document.getElementById("edit-subadmin-password").value = "";
+  document.getElementById("edit-subadmin-referral").value = oldReferralCode;
+
+  document.getElementById("subadmin-create-card").style.display = "none";
+  document.getElementById("subadmin-list-card").style.display = "none";
+  document.getElementById("subadmin-edit-panel").style.display = "block";
+
+  document.getElementById("subadmin-edit-panel").scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+// Cancel Edit
+function cancelSubadminEdit() {
+  currentEditingSubadminId = null;
+
+  document.getElementById("subadmin-edit-panel").style.display = "none";
+  document.getElementById("subadmin-create-card").style.display = "block";
+  document.getElementById("subadmin-list-card").style.display = "block";
+
+  document.getElementById("edit-subadmin-password").value = "";
+}
+
+// Save Edit
+async function saveSubadminEdit() {
+  if (!currentEditingSubadminId) {
+    alert("Sub-Admin select nahi hua.");
+    return;
+  }
+
+  const name = document.getElementById("edit-subadmin-name").value.trim();
+  const email = document.getElementById("edit-subadmin-email").value.trim().toLowerCase();
+  const password = document.getElementById("edit-subadmin-password").value;
+  const referralCode = document.getElementById("edit-subadmin-referral").value.trim().toUpperCase();
+
+  if (!name || !email || !referralCode) {
+    alert("Name, Email aur Referral Code required hain.");
+    return;
+  }
+
+  if (password && password.length < 6) {
+    alert("Password minimum 6 characters ka hona chahiye.");
+    return;
+  }
+
+  const saveButton = document.querySelector(
+    '#subadmin-edit-panel button[onclick="saveSubadminEdit()"]'
+  );
+
+  try {
+    if (saveButton) {
+      saveButton.disabled = true;
+      saveButton.textContent = "Saving...";
+    }
+
+    const result = await callSubadminFunction({
+      action: "update",
+      subadmin_id: currentEditingSubadminId,
+      name,
+      email,
+      referral_code: referralCode,
+      ...(password ? { password } : {})
+    });
+
+    alert("Sub-Admin details updated successfully!");
+
+    cancelSubadminEdit();
+    await loadSubadmins();
+
+  } catch (err) {
+    console.error("Edit Sub-Admin error:", err);
+    alert("Update failed: " + err.message);
+
+  } finally {
+    if (saveButton) {
+      saveButton.disabled = false;
+      saveButton.textContent = "Save Changes";
+    }
+  }
+}
 
 // DELETE SUB-ADMIN
 async function deleteSubadmin(id, name) {
