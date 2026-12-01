@@ -6206,10 +6206,12 @@ if (error) throw error;
     delete profile.withdrawPassword;
 
   
-      const referralResult =
-          await assignRegisteredCustomerToSubadmin();
-
-      console.log("Sub-admin assignment result:", referralResult);
+   if (data.session) {
+  const referralResult = await assignRegisteredCustomerToSubadmin();
+  console.log("Sub-admin assignment result:", referralResult);
+} else {
+  console.log("Referral assignment will be attempted after customer login.");
+}
 
 
     if (data.session) {
@@ -6239,34 +6241,33 @@ if (error) throw error;
 /* AUTO SUBADMIN CUSTOMER ASSIGNMENT */
 
 async function assignRegisteredCustomerToSubadmin() {
-    const referralToken = sessionStorage.getItem(
+    const referralCode = sessionStorage.getItem(
         "subadmin_referral_token"
     );
 
-    if (!referralToken) {
+    if (!referralCode) {
         return { success: true, assigned: false };
     }
 
-    if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-        .test(referralToken)
-    ) {
+    // Validate 10-character short referral code
+    if (!/^[a-f0-9]{10}$/i.test(referralCode)) {
         return {
             success: false,
             assigned: false,
-            error: "Invalid referral token"
+            error: "Invalid referral code"
         };
     }
 
     const { data, error } = await sb.rpc(
-        "assign_customer_by_ref",
+        "assign_customer_by_ref_code",
         {
-            p_referral_token: referralToken
+            p_referral_code: referralCode
         }
     );
 
     if (error) {
         console.error("Referral assignment error:", error);
+
         return {
             success: false,
             assigned: false,
@@ -6276,7 +6277,10 @@ async function assignRegisteredCustomerToSubadmin() {
 
     sessionStorage.removeItem("subadmin_referral_token");
 
-    return { success: true, assigned: data === true };
+    return {
+        success: true,
+        assigned: data === true
+    };
 }
 
 function switchCustPage(pageId, navEl) {
@@ -8116,13 +8120,12 @@ window.handleCustLogout = async function () {
 
 /* SUBADMIN REFERRAL CAPTURE SYSTEM */
 (function () {
-    const params = new URLSearchParams(window.location.search);
-    const ref = params.get("ref");
+  const params = new URLSearchParams(window.location.search);
+  const ref = params.get("ref");
 
-    if (ref) {
-        // Store referral link token until registration
-        sessionStorage.setItem("subadmin_referral_token", ref);
-    }
+  if (ref && /^[a-f0-9]{10}$/i.test(ref)) {
+    sessionStorage.setItem("subadmin_referral_token", ref);
+  }
 })();
 
 async function createSubadminAccount() {
@@ -8135,49 +8138,140 @@ async function createSubadminAccount() {
     return;
   }
 
+  const createButton = document.querySelector(
+    '#admin-page-subadmins button[onclick="createSubadminAccount()"]'
+  );
+
   try {
-    const { data: sessionData } = await sb.auth.getSession();
+    if (createButton) {
+      createButton.disabled = true;
+      createButton.textContent = "Creating...";
+    }
+
+    // Get Main Admin session
+    const { data: sessionData, error: sessionError } =
+      await sb.auth.getSession();
+
+    if (sessionError) throw sessionError;
+
     const accessToken = sessionData.session?.access_token;
 
     if (!accessToken) {
-      alert("Please login as Main Admin.");
-      return;
+      throw new Error("Admin session missing. Please login again.");
     }
 
-    const { data, error } = await sb.functions.invoke("create-subadmin", {
-      body: { name, email, password }
-    });
+    // Call Edge Function
+    const { data, error } = await sb.functions.invoke(
+      "create-subadmin",
+      {
+        body: { name, email, password },
+        headers: {
+          Authorization: `Bearer ${accessToken}`
+        }
+      }
+    );
 
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || "Sub-Admin creation failed.");
+    if (error) {
+      console.error("FUNCTION ERROR:", error);
 
-const referralLink = window.location.origin +
-  "/?ref=" + encodeURIComponent(data.referral_token);
+      if (error.context) {
+        let responseText = "";
 
-const linkBox = document.getElementById("admin-subadmin-list");
+        try {
+          responseText = await error.context.text();
+        } catch (_) {}
 
-linkBox.innerHTML = `
-  <div style="padding:12px; border:1px solid #ccc; margin-bottom:10px;">
-    <b>${name.replace(/[&<>"']/g, c => ({
-      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
-    }[c]))}</b><br>
-    ${email.replace(/&/g, "&amp;").replace(/</g, "&lt;")}<br>
-    <input type="text" readonly
-      value="${referralLink}"
-      style="width:100%; margin-top:8px;">
-    <button type="button"
-      onclick="navigator.clipboard.writeText(${JSON.stringify(referralLink)}).then(() => alert('Link copied!'))">
-      Copy Referral Link
-    </button>
-  </div>
-`;
+        throw new Error(responseText || error.message);
+      }
+
+      throw error;
+    }
+
+    if (!data?.success) {
+      throw new Error(
+        data?.error || "Sub-Admin creation failed."
+      );
+    }
+
+    if (!data.referral_code) {
+      throw new Error(
+        "Sub-Admin created, but referral code was not returned."
+      );
+    }
+
+    // Create short referral URL
+    const referralLink =
+      window.location.origin +
+      "/?ref=" +
+      encodeURIComponent(data.referral_code);
+
+    // Display generated link
+    const linkBox = document.getElementById("admin-subadmin-list");
+
+    const safeName = name.replace(/[&<>"']/g, c => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[c]));
+
+    const safeEmail = email.replace(/[&<>"']/g, c => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[c]));
+
+    linkBox.innerHTML = `
+      <div style="padding:12px; border:1px solid #ccc; margin-bottom:10px;">
+        <b>${safeName}</b><br>
+        ${safeEmail}<br>
+
+        <input
+          type="text"
+          readonly
+          value="${referralLink}"
+          style="width:100%; margin-top:8px;"
+        >
+
+        <button
+          type="button"
+          id="copy-new-subadmin-link"
+          style="margin-top:8px;"
+        >
+          Copy Referral Link
+        </button>
+      </div>
+    `;
+
+    document.getElementById("copy-new-subadmin-link")
+      .addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(referralLink);
+          alert("Referral link copied!");
+        } catch (copyError) {
+          prompt("Copy this referral link:", referralLink);
+        }
+      });
+
+    // Clear form
     document.getElementById("new-subadmin-name").value = "";
     document.getElementById("new-subadmin-email").value = "";
     document.getElementById("new-subadmin-password").value = "";
 
+    alert("Sub-Admin created successfully!");
+
   } catch (err) {
     console.error("Create Sub-Admin Error:", err);
     alert(err.message || "Sub-Admin creation failed.");
+
+  } finally {
+    if (createButton) {
+      createButton.disabled = false;
+      createButton.textContent = "Create Sub-Admin";
+    }
   }
 }
 
