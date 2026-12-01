@@ -4212,108 +4212,60 @@ function isAdminPath() {
   );
 }
 async function userSetVipLevel(userId, level) {
-const allowedLevels = ["Regular", "VIP", "VIP 1", "VIP 2", "VIP 3"];
+    const allowedLevels = ["Regular", "VIP", "VIP 1", "VIP 2", "VIP 3"];
+
     if (!allowedLevels.includes(level)) {
         alert("Invalid VIP membership.");
         return;
     }
 
+    if (!userId) {
+        alert("Customer ID missing.");
+        return;
+    }
+
+    const isActive = level !== "Regular";
+
     try {
-        const { data: existing, error: readError } = await sb
-            .from("vip_memberships")
-            .select("vip_level, is_active")
-            .eq("user_id", userId)
-            .maybeSingle();
-
-        if (readError) throw readError;
-
-        const isActive = level !== "Regular";
-
-        // Reset only when membership is newly activated or level changes
-        const membershipChanged =
-            !existing ||
-            existing.vip_level !== level ||
-            existing.is_active !== isActive;
-
-        const { error } = await sb
-            .from("vip_memberships")
-            .upsert({
-                user_id: userId,
-                vip_level: level,
-                is_active: isActive,
-                updated_at: new Date().toISOString()
-            }, { onConflict: "user_id" });
+        // Secure server-side VIP update
+        const { data, error } = await sb.rpc(
+            "admin_set_customer_vip",
+            {
+                p_user_id: userId,
+                p_vip_level: level,
+                p_is_active: isActive
+            }
+        );
 
         if (error) throw error;
 
-        const { data: profileRow, error: profileError } = await sb
-            .from("profiles")
-            .select("metadata")
-            .eq("id", userId)
-            .single();
+        if (data !== true) {
+            throw new Error("VIP update was not confirmed.");
+        }
 
-        if (profileError) throw profileError;
-
-const nextMeta = {
-    ...(profileRow?.metadata || {}),
-    vipLevel: level,
-    vipActive: isActive,
-    totalTasks: isActive
-        ? (level === "VIP 2" ? 4 : level === "VIP 3" ? 3 : 5)
-        : 25
-};
-
-if (membershipChanged) {
-    nextMeta.completedTasks = 0;
-    nextMeta.tasksCompleted = 0;
-    nextMeta.todayEarn = 0;
-    nextMeta.todayCommission = 0;
-    nextMeta.productRevealed = false;
-    nextMeta.pendingTaskCommission = null;
-}
-        delete nextMeta.balance;
-        delete nextMeta.id;
-        delete nextMeta.email;
-        delete nextMeta.loginPassword;
-
-        const { error: updateError } = await sb
-            .from("profiles")
-            .update({ metadata: nextMeta })
-            .eq("id", userId);
-
-        if (updateError) throw updateError;
-
+        // Update local customer display
         const customer = (state.users || []).find(
-            u => String(u.id) === String(userId)
+            u => String(u.id || u.user_id) === String(userId)
         );
 
-     if (customer) {
-    customer.vipLevel = level;
-    customer.vipActive = isActive;
-    customer.tier = level === "Regular"
-        ? "Regular Account"
-        : level;
+        if (customer) {
+            customer.vipLevel = level;
+            customer.vipActive = isActive;
+            customer.tier = isActive ? level : "Regular Account";
+            customer.totalTasks = getCustomerTaskLimit(customer);
+        }
 
-    customer.totalTasks = getCustomerTaskLimit(customer);
-
-    if (membershipChanged) {
-        customer.completedTasks = 0;
-        customer.tasksCompleted = 0;
-        customer.todayEarn = 0;
-        customer.todayCommission = 0;
-        customer.productRevealed = false;
-        customer.pendingTaskCommission = null;
-        customer._taskSyncUntil = 0;
-    }
-}
-        renderAll();
-
-        if (typeof renderAdminUserLines === "function") {
-            renderAdminUserLines();
+        // Refresh VIP display
+        if (typeof refreshAdminVipDisplayCache === "function") {
+            await refreshAdminVipDisplayCache();
         }
 
         if (typeof loadAdminVipOverview === "function") {
             await loadAdminVipOverview();
+        }
+
+        if (typeof renderAdminUserLines === "function") {
+            renderAdminUserLines();
         }
 
         alert("Membership updated: " + level);
@@ -4323,6 +4275,7 @@ if (membershipChanged) {
         alert("VIP update failed: " + err.message);
     }
 }
+
 async function adminAddDemoLuckyFunds(userId, orderId, amount) {
   const value = Number(amount);
 
@@ -8332,6 +8285,8 @@ async function createSubadminAccount() {
 
 async function loadSubadmins() {
   const container = document.getElementById("admin-subadmin-list");
+  if (!container) return;
+
   container.textContent = "Loading Sub-Admins...";
 
   try {
@@ -8347,28 +8302,55 @@ async function loadSubadmins() {
       return;
     }
 
+    const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
+      ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])
+    );
+
     container.innerHTML = data.map(item => {
-      const safeName = String(item.name || "").replace(/[&<>"']/g, c =>
-        ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])
-      );
+      const id = esc(item.subadmin_id);
+      const name = esc(item.name || "");
+      const email = esc(item.email || "");
+      const count = Number(item.customer_count) || 0;
+      const code = String(item.referral_code || "");
+      const link = code
+        ? window.location.origin + "/r/" + encodeURIComponent(code)
+        : "";
 
-      const safeEmail = String(item.email || "").replace(/[&<>"']/g, c =>
-        ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])
-      );
-
-      const link = window.location.origin + "/?ref=" +
-        encodeURIComponent(item.referral_token || "");
+      const active =
+        item.is_active === true &&
+        String(item.account_status || "").toLowerCase() === "active";
 
       return `
-        <div style="padding:12px;border:1px solid #ccc;margin:10px 0;border-radius:8px;">
-          <b>${safeName}</b><br>
-          ${safeEmail}<br>
-          Customers: <b>${Number(item.customer_count) || 0}</b><br>
-          <input readonly value="${link}" style="width:100%;margin-top:8px;">
-          <button type="button"
-            onclick="navigator.clipboard.writeText(${JSON.stringify(link)}).then(()=>alert('Link copied!'))">
-            Copy Link
-          </button>
+        <div style="padding:14px;border:1px solid #ccc;margin:12px 0;border-radius:10px;">
+          <b>${name}</b><br>
+          ${email}<br>
+          Customers: <b>${count}</b><br>
+          Referral code: <b>${esc(code || "Missing")}</b><br>
+
+          <span style="display:inline-block;margin:8px 0;padding:5px 9px;border-radius:5px;background:${active ? '#d1fae5' : '#fee2e2'};color:${active ? '#065f46' : '#991b1b'};">
+            ${active ? "Active" : "Inactive"}
+          </span>
+
+          ${link ? `
+            <input readonly value="${esc(link)}" style="width:100%;margin:7px 0;padding:8px;box-sizing:border-box;">
+            <button type="button" onclick="navigator.clipboard.writeText(${JSON.stringify(link)}).then(()=>alert('Referral link copied!'))">
+              Copy Link
+            </button>
+          ` : `<p>No referral code found</p>`}
+
+          <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;">
+            <button type="button" onclick="editSubadmin('${id}', ${JSON.stringify(item.name || "")}, ${JSON.stringify(item.email || "")})">
+              Edit
+            </button>
+
+            <button type="button" onclick="changeSubadminStatus('${id}', ${!active})">
+              ${active ? "Deactivate" : "Activate"}
+            </button>
+
+            <button type="button" style="background:#dc2626;color:white;" onclick="deleteSubadmin('${id}', '${name}')">
+              Delete
+            </button>
+          </div>
         </div>
       `;
     }).join("");
