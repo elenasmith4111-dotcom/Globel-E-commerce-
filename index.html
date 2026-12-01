@@ -2481,29 +2481,32 @@ console.log("Supabase client initialized");
 // Admin user-list VIP labels are display-only. No task, commission, or Lucky Order logic is changed.
 let adminVipDisplayCache = new Map();
 let adminVipDisplayLoadError = false;
+
 async function refreshAdminVipDisplayCache() {
   if (!sb) return;
+
+  const { data: sessionData } = await sb.auth.getSession();
+
+  // Login se pehle VIP data load na karein
+  if (!sessionData?.session) return;
+
   const { data, error } = await sb
     .from("vip_memberships")
     .select("user_id, vip_level, is_active, updated_at");
+
   if (error) {
     adminVipDisplayLoadError = true;
-    console.warn("Inline VIP display read failed:", error);
-    renderAdminUserLines();
+    console.warn("VIP display read failed:", error);
     return;
   }
+
   adminVipDisplayLoadError = false;
-  adminVipDisplayCache = new Map((data || []).map(row => [String(row.user_id), row]));
+  adminVipDisplayCache = new Map(
+    (data || []).map(row => [String(row.user_id), row])
+  );
+
   renderAdminUserLines();
 }
-refreshAdminVipDisplayCache();
-
-const realtimeTest = sb.channel('connection-test');
-
-realtimeTest.subscribe((status) => {
-  console.log('Supabase Realtime Status:', status);
-});
-
 // CUSTOMER VIP DISPLAY - READ ONLY
 
 async function loadCustomerVipStatus(userId = null) {
@@ -2705,7 +2708,7 @@ async function loadAdminVipOverview() {
         .eq("id", authData.user.id)
         .maybeSingle();
 
-    if (roleError || profile?.role !== "admin") {
+if (roleError || !["admin", "subadmin"].includes(profile?.role)) {
         container.textContent = "Admin access required.";
         return;
     }
