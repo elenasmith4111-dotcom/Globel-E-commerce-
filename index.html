@@ -1550,6 +1550,122 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 .page:not(.active) {
   display: none !important;
 }
+
+
+/* Sub-Admin Management Cards */
+.subadmin-card {
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 18px;
+  margin: 14px 0;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+}
+
+.subadmin-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.subadmin-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.subadmin-email {
+  font-size: 13px;
+  color: #6b7280;
+  margin-top: 4px;
+}
+
+.subadmin-status {
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.subadmin-status.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.subadmin-status.inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.subadmin-info {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.subadmin-link-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.subadmin-link-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f9fafb;
+  color: #374151;
+}
+
+.subadmin-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.subadmin-btn {
+  color: white;
+  border: 0;
+  padding: 10px 17px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.subadmin-btn:hover {
+  opacity: 0.88;
+}
+
+.subadmin-btn-edit {
+  background: #2563eb;
+}
+
+.subadmin-btn-activate {
+  background: #16a34a;
+}
+
+.subadmin-btn-deactivate {
+  background: #f59e0b;
+}
+
+.subadmin-btn-delete {
+  background: #dc2626;
+}
+
+.subadmin-btn-copy {
+  background: #2563eb;
+}
+
 </style>
 </head>
 <body>
@@ -8307,11 +8423,9 @@ async function loadSubadmins() {
     );
 
     container.innerHTML = data.map(item => {
-      const id = esc(item.subadmin_id);
+      const id = String(item.subadmin_id);
       const name = String(item.name || "");
       const email = String(item.email || "");
-      const safeName = esc(name);
-      const safeEmail = esc(email);
       const count = Number(item.customer_count) || 0;
       const code = String(item.referral_code || "");
 
@@ -8323,118 +8437,57 @@ async function loadSubadmins() {
         item.is_active === true &&
         String(item.account_status || "").toLowerCase() === "active";
 
-      // Encode text safely before putting it inside onclick
-      const encodedName = encodeURIComponent(name);
-      const encodedEmail = encodeURIComponent(email);
-
       return `
-        <div style="
-          background:#ffffff;
-          color:#1f2937;
-          border:1px solid #e5e7eb;
-          border-radius:14px;
-          padding:18px;
-          margin:14px 0;
-          box-shadow:0 3px 12px rgba(0,0,0,0.06);
-        ">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="subadmin-card" data-subadmin-id="${esc(id)}">
+
+          <div class="subadmin-card-header">
             <div>
-              <div style="font-size:17px;font-weight:700;">${safeName}</div>
-              <div style="font-size:13px;color:#6b7280;margin-top:4px;">${safeEmail}</div>
+              <div class="subadmin-name">${esc(name)}</div>
+              <div class="subadmin-email">${esc(email)}</div>
             </div>
 
-            <span style="
-              background:${active ? '#dcfce7' : '#fee2e2'};
-              color:${active ? '#166534' : '#991b1b'};
-              padding:6px 12px;
-              border-radius:20px;
-              font-size:12px;
-              font-weight:700;
-            ">
+            <span class="subadmin-status ${active ? "active" : "inactive"}">
               ${active ? "● Active" : "● Inactive"}
             </span>
           </div>
 
-          <div style="
-            display:flex;
-            gap:18px;
-            flex-wrap:wrap;
-            margin:15px 0;
-            font-size:13px;
-            color:#4b5563;
-          ">
+          <div class="subadmin-info">
             <span>Customers: <b>${count}</b></span>
             <span>Referral Code: <b>${esc(code || "Missing")}</b></span>
           </div>
 
           ${link ? `
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <div class="subadmin-link-row">
               <input
+                class="subadmin-link-input"
                 readonly
                 value="${esc(link)}"
-                style="
-                  flex:1;
-                  min-width:180px;
-                  padding:10px;
-                  border:1px solid #d1d5db;
-                  border-radius:8px;
-                  background:#f9fafb;
-                  color:#374151;
-                "
               >
-              <button
-                type="button"
-                onclick="navigator.clipboard.writeText(${JSON.stringify(link)}).then(()=>alert('Referral link copied!'))"
-                style="
-                  background:#2563eb;
-                  color:white;
-                  border:0;
-                  border-radius:8px;
-                  padding:10px 15px;
-                  font-weight:600;
-                  cursor:pointer;
-                "
+              <button type="button"
+                class="subadmin-btn subadmin-btn-copy"
+                data-action="copy"
               >Copy Link</button>
             </div>
           ` : ""}
 
-          <div style="
-            display:flex;
-            gap:9px;
-            flex-wrap:wrap;
-            margin-top:16px;
-            padding-top:14px;
-            border-top:1px solid #e5e7eb;
-          ">
-            <button
-              type="button"
-              onclick="editSubadmin('${id}',decodeURIComponent('${encodedName}'),decodeURIComponent('${encodedEmail}'))"
-              style="
-                background:#2563eb;color:white;border:0;
-                padding:10px 17px;border-radius:8px;
-                font-weight:600;cursor:pointer;
-              "
+          <div class="subadmin-actions">
+
+            <button type="button"
+              class="subadmin-btn subadmin-btn-edit"
+              data-action="edit"
             >✏️ Edit</button>
 
-            <button
-              type="button"
-              onclick="changeSubadminStatus('${id}',${!active})"
-              style="
-                background:${active ? '#f59e0b' : '#16a34a'};
-                color:white;border:0;padding:10px 17px;
-                border-radius:8px;font-weight:600;cursor:pointer;
-              "
+            <button type="button"
+              class="subadmin-btn ${active ? "subadmin-btn-deactivate" : "subadmin-btn-activate"}"
+              data-action="status"
+              data-active="${!active}"
             >${active ? "Deactivate" : "Activate"}</button>
 
-            <button
-              type="button"
-              onclick="deleteSubadmin('${id}',decodeURIComponent('${encodedName}'))"
-              style="
-                background:#dc2626;color:white;border:0;
-                padding:10px 17px;border-radius:8px;
-                font-weight:600;cursor:pointer;
-              "
+            <button type="button"
+              class="subadmin-btn subadmin-btn-delete"
+              data-action="delete"
             >🗑 Delete</button>
+
           </div>
         </div>
       `;
