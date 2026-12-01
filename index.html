@@ -5574,7 +5574,32 @@ async function deleteDemoLuckyOrder(userId, orderId) {
       openUserPanels[userId] = openUserPanels[userId] === mode ? null : mode;
       renderAdminUserLines();
     }
- async function userAdjustFunds(userId, mode) {
+
+async function syncUserBalanceFromSupabase(userId, fallbackBalance) {
+  let resolvedBalance = Number.isFinite(Number(fallbackBalance))
+    ? Number(fallbackBalance)
+    : undefined;
+
+  if (typeof sb !== "undefined" && sb) {
+    try {
+      const { data: prof, error } = await sb
+        .from("profiles")
+        .select("balance")
+        .eq("id", userId)
+        .single();
+
+      if (!error && prof && prof.balance !== undefined && prof.balance !== null) {
+        resolvedBalance = Number(prof.balance);
+      }
+    } catch (_) {
+      // Agar table name 'users' ho ya RLS block kare to fallbackBalance use hoga
+    }
+  }
+
+  return resolvedBalance;
+}
+
+async function userAdjustFunds(userId, mode) {
   const u = state.users.find(x => x.id === userId);
   const input = document.getElementById('fund-input-' + userId);
   const amt = parseFloat(input?.value);
@@ -5594,34 +5619,85 @@ async function deleteDemoLuckyOrder(userId, orderId) {
 
     if (error) throw error;
 
-   const newBalance = Number(data);
+    // RPC number ya object dono handle karein
+    const rpcBal = typeof data === "object" && data !== null
+      ? Number(data.new_balance ?? data.balance ?? data.wallet_balance)
+      : Number(data);
 
-if (Number.isFinite(newBalance)) {
-  u.balance = newBalance; // RPC se confirmed balance
-}
+    const confirmedBalance = await syncUserBalanceFromSupabase(
+      userId,
+      Number.isFinite(rpcBal) ? rpcBal : Number(u.balance || 0) + (mode === "add" ? amt : -amt)
+    );
+
+    if (Number.isFinite(confirmedBalance)) {
+      u.balance = confirmedBalance;
+    }
 
     if (mode === "add") {
-      // Unlock eligible Lucky Orders only after this admin add-funds action.
+      // Sirf tab unlock/ready karein jab poori Lucky Order amount wallet balance mein aa chuki ho
+      if (typeof demoLuckyOrders === "object" && demoLuckyOrders) {
+        for (const key of Object.keys(demoLuckyOrders)) {
+          const ord = demoLuckyOrders[key];
+          if (!ord || ord.status === "Approved" || ord.status === "Deleted") continue;
+
+          const belongsToUser = !ord.userId || String(ord.userId) === String(userId);
+          const reqAmt = Math.abs(Number(ord.amount || 0));
+
+          if (belongsToUser && reqAmt > 0 && u.balance >= reqAmt) {
+            const updatedOrd = {
+              ...ord,
+              status: "FundsAdded",
+              fundsAdded: true,
+              approvedFunds: true
+            };
+            demoLuckyOrders[key] = updatedOrd;
+
+            // Agar Supabase mein lucky_orders table maujood hai to status bhi sync karein
+            if (typeof sb !== "undefined" && sb && ord.id) {
+              try {
+                await sb
+                  .from("lucky_orders")
+                  .update({ status: "FundsAdded", funds_added: true })
+                  .eq("id", ord.id);
+              } catch (_) {}
+            }
+          }
+        }
+      }
+
+      if (u.activeLuckyOrder && !u.activeLuckyOrder.completed) {
+        const activeReqAmt = Math.abs(Number(u.activeLuckyOrder.amount || 0));
+        if (activeReqAmt > 0 && u.balance >= activeReqAmt) {
+          u.activeLuckyOrder = {
+            ...u.activeLuckyOrder,
+            fundsAdded: true,
+            status: "FundsAdded"
+          };
+        }
+      }
+    } else {
+      // Balance deduct hone par agar balance poori amount se kam reh jaye to FundsAdded hata dein
       if (typeof demoLuckyOrders === "object" && demoLuckyOrders) {
         Object.keys(demoLuckyOrders).forEach(key => {
           const ord = demoLuckyOrders[key];
           const reqAmt = Math.abs(Number(ord?.amount || 0));
-          if (ord && ord.status !== "Approved" && ord.status !== "Deleted" && reqAmt > 0 && newBalance >= reqAmt) {
-            demoLuckyOrders[key] = { ...ord, status: "FundsAdded" };
+          if (ord && reqAmt > 0 && u.balance < reqAmt && ord.status === "FundsAdded") {
+            demoLuckyOrders[key] = { ...ord, status: "PendingRecharge", fundsAdded: false };
           }
         });
       }
       if (u.activeLuckyOrder && !u.activeLuckyOrder.completed) {
         const activeReqAmt = Math.abs(Number(u.activeLuckyOrder.amount || 0));
-        if (activeReqAmt > 0 && newBalance >= activeReqAmt) {
-          u.activeLuckyOrder = { ...u.activeLuckyOrder, fundsAdded: true };
+        if (activeReqAmt > 0 && u.balance < activeReqAmt) {
+          u.activeLuckyOrder = { ...u.activeLuckyOrder, fundsAdded: false };
         }
       }
     }
 
     if (typeof renderAll === "function") {
       renderAll();
-    } else {
+    }
+    if (typeof renderAdminUserLines === "function") {
       renderAdminUserLines();
     }
 
@@ -5635,8 +5711,7 @@ if (Number.isFinite(newBalance)) {
     console.error("Wallet adjustment error:", err);
     alert(err.message || "Wallet adjustment failed.");
   }
-}
-   
+}   
 async function saveLiveCustomerControls(userId, patch) {
   const u = (state.users || []).find(x => String(x.id) === String(userId));
   if (!u) return false;
@@ -7875,7 +7950,167 @@ history.scrollIntoView({
 }
 
 
-// Customer ke existing task records ke 4 read-only slots
+function renderAdminCustomerTaskRows(userId, orders) {
+  const slots = document.getElementById("admin-lucky-order-slots");
+  if (!slots) return;
+
+  const taskSlots = (orders || []).slice(0, 4);
+
+  slots.innerHTML = Array.from({ length: 4 }, (_, index) => {
+    const order = taskSlots[index];
+    const row = index + 1;
+    const status = String(order?.status || "Empty").toLowerCase();
+    const completed = ["completed", "approved"].includes(status);
+
+    return `
+      <div class="admin-task-row" style="
+        display:grid;
+        grid-template-columns: repeat(4, minmax(100px, 1fr));
+        gap:10px;
+        align-items:end;
+        padding:14px;
+        margin:10px 0;
+        border:1px solid #ddd;
+        border-radius:10px;
+        background:${completed ? "#e8f7ec" : "#fff"};
+      ">
+        <div>
+          <label>Task ${row}</label>
+          <input id="om-task-${row}" type="number" min="1"
+            value="${order?.task_number ?? row}" style="width:100%;box-sizing:border-box;">
+        </div>
+
+        <div>
+          <label>Amount</label>
+          <input id="om-amount-${row}" type="number" min="0" step="0.01"
+            value="${order?.amount ?? ""}" placeholder="Amount"
+            style="width:100%;box-sizing:border-box;">
+        </div>
+
+        <div>
+          <label>Commission</label>
+          <input id="om-commission-${row}" type="number" min="0" step="0.01"
+            value="${order?.commission ?? ""}" placeholder="Commission"
+            style="width:100%;box-sizing:border-box;">
+          <small style="display:block;margin-top:5px;color:${completed ? "green" : "#777"}">
+            ${order ? order.status : "Empty Slot"}
+          </small>
+        </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-primary"
+            onclick="saveAdminCustomerTask('${userId}', '${order?.id || ""}', ${row})">
+            ${order ? "Edit" : "Add"}
+          </button>
+          ${order ? `
+            <button class="btn-danger"
+              onclick="deleteAdminCustomerTask('${userId}', '${order.id}')">
+              Delete
+            </button>` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+
+window.saveAdminCustomerTask = async function(userId, orderId, row) {
+  const taskNumber = Number(document.getElementById(`om-task-${row}`)?.value);
+  const amount = Number(document.getElementById(`om-amount-${row}`)?.value);
+  const commission = Number(document.getElementById(`om-commission-${row}`)?.value);
+
+  if (!Number.isInteger(taskNumber) || taskNumber < 1) {
+    alert("Please enter a valid task number.");
+    return;
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Please enter a valid amount.");
+    return;
+  }
+
+  if (!Number.isFinite(commission) || commission < 0) {
+    alert("Please enter a valid commission.");
+    return;
+  }
+
+  const taskData = {
+    task_number: taskNumber,
+    amount: amount,
+    commission: commission
+  };
+
+  if (orderId) {
+    const { error } = await sb
+      .from("lucky_orders")
+      .update(taskData)
+      .eq("id", orderId)
+      .eq("user_id", userId);
+
+    if (error) {
+      console.error(error);
+      alert("Task update failed: " + error.message);
+      return;
+    }
+  } else {
+    const { data: existingOrders, error: fetchError } = await sb
+      .from("lucky_orders")
+.select("id, status")
+      .eq("user_id", userId);
+
+    if (fetchError) {
+      alert("Could not check existing tasks: " + fetchError.message);
+      return;
+    }
+
+    if ((existingOrders || []).length >= 4) {
+      alert("This customer already has 4 task records. Delete a task first.");
+      return;
+    }
+
+    const { error } = await sb
+      .from("lucky_orders")
+      .insert({
+        user_id: userId,
+        task_number: taskNumber,
+        product: "Admin Assigned Task",
+        image_url: null,
+        amount: amount,
+        commission: commission,
+        status: "Pending"
+      });
+
+    if (error) {
+      console.error(error);
+      alert("Task could not be added: " + error.message);
+      return;
+    }
+  }
+
+  alert("Task saved successfully.");
+  await showAdminCustomerTasks(userId);
+};
+
+
+window.deleteAdminCustomerTask = async function(userId, orderId) {
+  if (!confirm("Are you sure you want to delete this task record?")) return;
+
+  const { error } = await sb
+    .from("lucky_orders")
+    .delete()
+    .eq("id", orderId)
+    .eq("user_id", userId);
+
+  if (error) {
+    console.error(error);
+    alert("Task delete failed: " + error.message);
+    return;
+  }
+
+  alert("Task deleted.");
+  await showAdminCustomerTasks(userId);
+};
+
 async function showAdminCustomerTasks(userId) {
   const slots = document.getElementById("admin-lucky-order-slots");
   const history = document.getElementById("admin-lucky-order-history");
@@ -7892,11 +8127,7 @@ async function showAdminCustomerTasks(userId) {
     return;
   }
 
-  // Table aur search hide
   if (searchBox) searchBox.style.display = "none";
-  if (history?.parentElement) {
-    history.parentElement.style.display = "none";
-  }
 
   slots.innerHTML = `
     <button class="btn-primary"
@@ -7907,16 +8138,15 @@ async function showAdminCustomerTasks(userId) {
 
     <h3>${escapeLuckyText(user.name || user.email || user.id)}</h3>
     <p>${escapeLuckyText(user.email || "")}</p>
-
     <p>Lucky Balance: ${Number(user.balance || 0).toFixed(2)}</p>
 
-    <h4 style="margin-top:20px;">Customer Task Slots</h4>
-    <p>Loading slots...</p>
+    <h4 style="margin:20px 0 12px;">Four Task Slots</h4>
+    <p>Loading tasks...</p>
   `;
 
   const { data: orders, error } = await sb
     .from("lucky_orders")
-    .select("id, task_number, status, created_at")
+    .select("id, task_number, status, amount, commission, product, image_url, created_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
@@ -7929,7 +8159,20 @@ async function showAdminCustomerTasks(userId) {
     return;
   }
 
-  const taskSlots = (orders || []).slice(0, 4);
+ 
+  const activeTasks = (orders || []).filter(
+    task => !["approved", "completed", "deleted"].includes(
+      String(task.status || "").toLowerCase()
+    )
+  );
+
+  const completedTasks = (orders || []).filter(
+    task => ["approved", "completed"].includes(
+      String(task.status || "").toLowerCase()
+    )
+  );
+
+  const taskSlots = activeTasks.slice(0, 4);
 
   slots.innerHTML = `
     <button class="btn-primary"
@@ -7940,45 +8183,227 @@ async function showAdminCustomerTasks(userId) {
 
     <h3>${escapeLuckyText(user.name || user.email || user.id)}</h3>
     <p>${escapeLuckyText(user.email || "")}</p>
-
     <p>Lucky Balance: ${Number(user.balance || 0).toFixed(2)}</p>
 
     <h4 style="margin:20px 0 12px;">Four Task Slots</h4>
 
-    <div style="
-      display:grid;
-      grid-template-columns:repeat(2,minmax(0,1fr));
-      gap:12px;">
+    <div style="display:flex;flex-direction:column;gap:12px;">
 
       ${Array.from({ length: 4 }, (_, index) => {
         const task = taskSlots[index];
+        const row = index + 1;
 
         return `
-          <div class="user-subpanel" style="padding:15px;">
-            <h4>Slot ${index + 1}</h4>
+          <div class="user-subpanel" style="
+            display:grid;
+            grid-template-columns:repeat(4,minmax(0,1fr));
+            gap:12px;
+            align-items:end;
+            padding:15px;
+            border:1px solid #ddd;
+            border-radius:10px;
+          ">
 
-            ${
-              task
-                ? `
-                  <p>Task: ${escapeLuckyText(task.task_number)}</p>
-                  <p>Status: ${escapeLuckyText(task.status || "Unknown")}</p>
-                  <p>Date: ${
-                    task.created_at
-                      ? escapeLuckyText(
-                          new Date(task.created_at).toLocaleString()
-                        )
-                      : "-"
-                  }</p>
-                `
-                : "<p>Empty Slot</p>"
-            }
+            <div>
+              <label><b>Task ${row}</b></label>
+              <input
+                id="om-task-${row}"
+                type="number"
+                min="1"
+                value="${task ? Number(task.task_number) : row}"
+                style="width:100%;box-sizing:border-box;">
+            </div>
+
+            <div>
+              <label><b>Amount</b></label>
+              <input
+                id="om-amount-${row}"
+                type="number"
+                min="0"
+                step="0.01"
+                value="${task ? Number(task.amount || 0) : ""}"
+                placeholder="Amount"
+                style="width:100%;box-sizing:border-box;">
+            </div>
+
+            <div>
+              <label><b>Commission</b></label>
+              <input
+                id="om-commission-${row}"
+                type="number"
+                min="0"
+                step="0.01"
+                value="${task ? Number(task.commission || 0) : ""}"
+                placeholder="Commission"
+                style="width:100%;box-sizing:border-box;">
+
+              <small style="display:block;margin-top:6px;">
+                ${task ? escapeLuckyText(task.status || "Pending") : "Empty Slot"}
+              </small>
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn-primary"
+                onclick="saveAdminCustomerTask('${userId}', '${task ? task.id : ""}', ${row})">
+                ${task ? "Edit" : "Add"}
+              </button>
+
+              ${task ? `
+                <button class="btn-danger"
+                  onclick="deleteAdminCustomerTask('${userId}', '${task.id}')">
+                  Delete
+                </button>
+              ` : ""}
+            </div>
+
           </div>
         `;
       }).join("")}
 
     </div>
+
+    <h4 style="margin-top:25px;">Completed Task History</h4>
+
+    <div style="display:flex;flex-direction:column;gap:10px;">
+
+      ${
+        completedTasks.length
+          ? completedTasks.map(task => `
+            <div style="
+              padding:14px;
+              border:1px solid #28a745;
+              background:#e9f9ed;
+              color:#168333;
+              border-radius:9px;
+            ">
+              <b>Task ${escapeLuckyText(task.task_number)}</b>
+              <span> — Completed</span>
+
+              <p>Amount: ${Number(task.amount || 0).toFixed(2)}</p>
+              <p>Commission: ${Number(task.commission || 0).toFixed(2)}</p>
+
+              <small>
+                ${task.created_at
+                  ? escapeLuckyText(new Date(task.created_at).toLocaleString())
+                  : ""}
+              </small>
+            </div>
+          `).join("")
+          : "<p>No completed tasks yet.</p>"
+      }
+
+    </div>
   `;
-}
+
+window.saveAdminCustomerTask = async function(userId, orderId, row) {
+  const taskNumber = Number(
+    document.getElementById(`om-task-${row}`).value
+  );
+
+  const amount = Number(
+    document.getElementById(`om-amount-${row}`).value
+  );
+
+  const commission = Number(
+    document.getElementById(`om-commission-${row}`).value
+  );
+
+  if (!Number.isInteger(taskNumber) || taskNumber < 1) {
+    alert("Please enter a valid task number.");
+    return;
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Please enter a valid amount.");
+    return;
+  }
+
+  if (!Number.isFinite(commission) || commission < 0) {
+    alert("Please enter a valid commission.");
+    return;
+  }
+
+  const taskData = {
+    task_number: taskNumber,
+    amount,
+    commission
+  };
+
+  if (orderId) {
+    const { error } = await sb
+      .from("lucky_orders")
+      .update(taskData)
+      .eq("id", orderId)
+      .eq("user_id", userId);
+
+    if (error) {
+      alert("Update failed: " + error.message);
+      return;
+    }
+  
+  } else {
+    const { data: existing, error: fetchError } = await sb
+      .from("lucky_orders")
+      .select("id, status")
+      .eq("user_id", userId);
+
+    if (fetchError) {
+      alert("Could not check existing tasks: " + fetchError.message);
+      return;
+    }
+
+    const activeExisting = (existing || []).filter(
+      o => !["approved", "completed", "deleted"].includes(
+        String(o.status || "").toLowerCase()
+      )
+    );
+
+    if (activeExisting.length >= 4) {
+      alert("All four active task slots are occupied.");
+      return;
+    }
+
+    const { error } = await sb
+      .from("lucky_orders")
+      .insert({
+        user_id: userId,
+        task_number: taskNumber,
+        product: "Admin Assigned Task",
+        image_url: null,
+        amount,
+        commission,
+        status: "Pending"
+      });
+
+    if (error) {
+      alert("Add failed: " + error.message);
+      return;
+    }
+  }
+
+
+  alert("Task saved successfully.");
+  await showAdminCustomerTasks(userId);
+};
+
+
+window.deleteAdminCustomerTask = async function(userId, orderId) {
+  if (!confirm("Are you sure you want to delete this task?")) return;
+
+  const { error } = await sb
+    .from("lucky_orders")
+    .delete()
+    .eq("id", orderId)
+    .eq("user_id", userId);
+
+  if (error) {
+    alert("Delete failed: " + error.message);
+    return;
+  }
+
+  alert("Task deleted successfully.");
+  await showAdminCustomerTasks(userId);
+};
 
 async function addAdminLuckyOrder(slot) {
   const userId = document.getElementById(`om-user-${slot}`).value;
@@ -8060,11 +8485,10 @@ async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "
     .eq("id", userId)
     .single();
 
-  if (fetchErr) {
-    console.error("Profile fetch error:", fetchErr);
-    alert("Failed to load user profile: " + fetchErr.message);
-    return;
-  }
+if (fetchErr) {
+  console.error("Profile fetch error:", fetchErr);
+  throw fetchErr;
+}
 
   const nextMeta = {
     ...(row?.metadata || {}),
@@ -8084,12 +8508,10 @@ async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "
       metadata: nextMeta
     })
     .eq("id", userId);
-
-  if (updErr) {
-    console.error("Admin profile update error:", updErr);
-    alert("Update failed: " + updErr.message);
-    return;
-  }
+if (updErr) {
+  console.error("Admin profile update error:", updErr);
+  throw updErr;
+}
 
   // Database update successful hone ke baad local state update
   Object.assign(usr, patchObj);
@@ -8118,10 +8540,57 @@ async function onAdminSlideLockToggle(userId, isLocked) {
 async function onAdminWdBlockToggle(userId, isBlocked) {
   await adminUpdateCustomerProfile(userId, { wdBlock: Boolean(isBlocked) });
 }
-async function onAdminResetTasks(userId) {
-  await adminUpdateCustomerProfile(userId, { tasksCompleted: 0, todayCommission: 0 });
-}
 
+async function onAdminResetTasks(userId) {
+  if (!userId) return;
+
+  if (!confirm(
+    "Reset this customer's tasks and completed history? Wallet balance will NOT change."
+  )) return;
+
+  try {
+    // Reset profile task counters
+    await adminUpdateCustomerProfile(userId, {
+      completedTasks: 0,
+      tasksCompleted: 0,
+      todayEarn: 0,
+      todayCommission: 0,
+      productRevealed: false,
+      pendingTaskCommission: null
+    });
+
+    // Delete only this customer's Lucky Order records
+    const { error: deleteError } = await sb
+      .from("lucky_orders")
+      .delete()
+      .eq("user_id", userId);
+
+    if (deleteError) throw deleteError;
+
+    // Clear only this customer's local history
+    if (Array.isArray(state.ordersHistory)) {
+      state.ordersHistory = state.ordersHistory.filter(
+        item => String(item.userId) !== String(userId)
+      );
+    }
+
+    if (typeof saveState === "function") {
+      saveState();
+    }
+
+    if (typeof renderAll === "function") {
+      renderAll();
+    }
+
+    await showAdminCustomerTasks(userId);
+
+    alert("Customer tasks and history reset successfully.");
+
+  } catch (error) {
+    console.error("Admin reset error:", error);
+    alert("Reset failed: " + error.message);
+  }
+}
   async function adminSaveAdminAuthSettings() {
   const email = document.getElementById('adm-set-email').value.trim().toLowerCase();
   const pass = document.getElementById('adm-set-adminpass').value.trim();
