@@ -6245,7 +6245,6 @@ if (error) throw error;
   }
 }
 
-
 /* AUTO SUBADMIN CUSTOMER ASSIGNMENT */
 
 async function assignRegisteredCustomerToSubadmin() {
@@ -6257,12 +6256,11 @@ async function assignRegisteredCustomerToSubadmin() {
         return { success: true, assigned: false };
     }
 
-    // Validate 10-character short referral code
-    if (!/^[a-f0-9]{10}$/i.test(referralCode)) {
+    if (!/^[0-9]{6}$/.test(referralCode)) {
         return {
             success: false,
             assigned: false,
-            error: "Invalid referral code"
+            error: "Invalid 6-digit referral code"
         };
     }
 
@@ -6290,6 +6288,21 @@ async function assignRegisteredCustomerToSubadmin() {
         assigned: data === true
     };
 }
+
+
+/* SUBADMIN REFERRAL CAPTURE SYSTEM */
+
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("ref");
+
+    if (ref && /^[0-9]{6}$/.test(ref)) {
+        sessionStorage.setItem(
+            "subadmin_referral_token",
+            ref
+        );
+    }
+})();
 
 function switchCustPage(pageId, navEl) {
   document.querySelectorAll('#cust-app-screen .page')
@@ -8165,15 +8178,7 @@ window.handleCustLogout = async function () {
     }
 };
 
-/* SUBADMIN REFERRAL CAPTURE SYSTEM */
-(function () {
-  const params = new URLSearchParams(window.location.search);
-  const ref = params.get("ref");
 
-  if (ref && /^[a-f0-9]{10}$/i.test(ref)) {
-    sessionStorage.setItem("subadmin_referral_token", ref);
-  }
-})();
 
 async function createSubadminAccount() {
   const name = document.getElementById("new-subadmin-name").value.trim();
@@ -8247,10 +8252,10 @@ async function createSubadminAccount() {
     }
 
     // Create short referral URL
-    const referralLink =
-      window.location.origin +
-      "/?ref=" +
-      encodeURIComponent(data.referral_code);
+   const referralLink =
+    window.location.origin +
+    "/r/" +
+    encodeURIComponent(data.referral_code);
 
     // Display generated link
     const linkBox = document.getElementById("admin-subadmin-list");
