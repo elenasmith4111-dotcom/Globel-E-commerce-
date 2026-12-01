@@ -2472,16 +2472,28 @@ async function loadCustomerVipStatus(userId = null) {
             u => String(u.id || u.user_id) === String(userId)
         );
 
-        if (customer) {
-            customer.vipLevel = level;
-            customer.vipActive = active;
-            customer.tier = level === "Regular"
-                ? "Regular Account"
-                : level;
+       if (customer) {
+    customer.vipLevel = level;
+    customer.vipActive = active;
 
-            customer.totalTasks = getCustomerTaskLimit(customer);
-        }
+    customer.tier = !active
+        ? "Regular Account"
+        : level;
 
+    // VIP ke mutabiq task limit set karein
+    customer.totalTasks = getCustomerTaskLimit(customer);
+
+    // Completed tasks preserve karein
+    customer.completedTasks = Number(customer.completedTasks || 0);
+    customer.tasksCompleted = customer.completedTasks;
+
+    console.log("Customer VIP Updated:", {
+        vipLevel: customer.vipLevel,
+        vipActive: customer.vipActive,
+        totalTasks: customer.totalTasks,
+        completedTasks: customer.completedTasks
+    });
+}
         const levelEl = document.getElementById("vip-customer-level");
         const statusEl = document.getElementById("vip-customer-status");
 
@@ -4204,19 +4216,19 @@ function buildWhatsappHref(raw) {
   return digits ? "https://wa.me/" + digits : "https://wa.me/";
 }
 function getCustomerTaskLimit(user) {
-    const level = String(
-        user?.vipLevel || "Regular"
-    ).trim().toUpperCase();
+  const level = String(user?.vipLevel || "Regular")
+    .trim()
+    .toUpperCase();
 
-    const active = user?.vipActive === true;
+  const active = user?.vipActive === true;
 
-    if (!active) return 25;
+  if (!active) return 25;
 
-    if (level === "VIP" || level === "VIP 1") return 5;
-    if (level === "VIP 2") return 4;
-    if (level === "VIP 3") return 3;
+  if (level === "VIP 1" || level === "VIP") return 5;
+  if (level === "VIP 2") return 4;
+  if (level === "VIP 3") return 3;
 
-    return 25;
+  return 25;
 }
 function applyRouting() {
   const isAdmin = isAdminPath();
@@ -4368,8 +4380,16 @@ const luckyOrderSlot = null;
   if (todayProfitEl) {
     todayProfitEl.textContent = '$' + todayProfit.toFixed(2);
   }
-  document.getElementById('grab-total-tasks').innerText = `${u.completedTasks} / ${u.totalTasks}`;
-  document.getElementById('grab-rem-tasks').innerText = Math.max(0, u.totalTasks - u.completedTasks);
+  const taskLimit = getCustomerTaskLimit(u);
+const completedCount = Number(u.completedTasks || u.tasksCompleted || 0);
+
+u.totalTasks = taskLimit;
+
+document.getElementById('grab-total-tasks').innerText =
+  `${completedCount} / ${taskLimit}`;
+
+document.getElementById('grab-rem-tasks').innerText =
+  Math.max(0, taskLimit - completedCount);
 
   const statusBadge = document.getElementById('home-account-status-badge');
   statusBadge.innerText = u.accountStatus;
@@ -4985,7 +5005,9 @@ if (completed >= taskLimit) {
 
     const currentUser =
       (state.users || []).find(x => x.id === u.id) || u;
-
+currentUser.vipLevel = u.vipLevel;
+currentUser.vipActive = u.vipActive;
+currentUser.totalTasks = u.totalTasks;
     const nextCompletedCount = Math.min(
       vipTaskLimit,
       Math.max(Number(currentUser.completedTasks || 0), nextTaskNum - 1) + 1
@@ -5037,11 +5059,19 @@ if (completed >= taskLimit) {
       delete nextMeta.email;
       delete nextMeta.loginPassword;
 
-      await sb
-        .from("profiles")
-        .update({ metadata: nextMeta })
-        .eq("id", u.id);
-    }
+    const { data: savedProfile, error: saveError } = await sb
+  .from("profiles")
+  .update({ metadata: nextMeta })
+  .eq("id", u.id)
+  .select("id, metadata")
+  .maybeSingle();
+
+if (saveError) throw saveError;
+
+if (!savedProfile) {
+  throw new Error("Task data Supabase mein save nahi hua. Profile ya RLS policy check karein.");
+}
+   
 
     if (typeof renderAll === "function") renderAll();
   } catch (err) {
