@@ -2588,27 +2588,7 @@ async function startCustomerVipRealtime() {
         });
 }
 
-// Start/restart the customer-specific listener after login/session changes.
-startCustomerVipRealtime();
 
-sb.auth.onAuthStateChange((_event, session) => {
-    // Defer Supabase calls until the auth callback has completed.
-    setTimeout(() => {
-        if (session?.user) {
-loadCustomerVipStatus(session.user.id);
-            startCustomerVipRealtime();
-        } else {
-            if (customerVipRealtimeChannel) {
-                sb.removeChannel(customerVipRealtimeChannel);
-                customerVipRealtimeChannel = null;
-            }
-            const levelEl = document.getElementById("vip-customer-level");
-            const statusEl = document.getElementById("vip-customer-status");
-            if (levelEl) levelEl.textContent = "Regular";
-            if (statusEl) statusEl.textContent = "Please log in";
-        }
-    }, 0);
-});
 // ADMIN VIP OVERVIEW - READ ONLY
 async function loadAdminVipOverview() {
     const container = document.getElementById("admin-vip-list");
@@ -3667,7 +3647,10 @@ if (typeof syncLiveTransactionsFromSupabase === "function") {
       });
     }, 300);
   }
+// Initial customer profile, VIP status and wallet balance load
+await loadMyProfile();
 
+profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   
 profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   .on("postgres_changes", {
@@ -3794,7 +3777,17 @@ async function handleSupabaseAuth(user) {
 
   if (!user) {
     state.users = [];
-    state.ordersHistory = [];
+if (customerVipRealtimeChannel) {
+    await sb.removeChannel(customerVipRealtimeChannel);
+    customerVipRealtimeChannel = null;
+}
+
+const levelEl = document.getElementById("vip-customer-level");
+const statusEl = document.getElementById("vip-customer-status");
+
+if (levelEl) levelEl.textContent = "Regular";
+if (statusEl) statusEl.textContent = "Please log in";    
+state.ordersHistory = [];
 
     authReady = true;
     applyRouting();
@@ -3860,7 +3853,8 @@ async function handleSupabaseAuth(user) {
       state.customerLoggedIn = true;
 // Load VIP membership from Supabase
 await loadCustomerVipStatus(user.id);
-      // Load customer's Lucky Orders
+startCustomerVipRealtime();     
+ // Load customer's Lucky Orders
       const { data: orders, error: ordersError } = await sb
         .from("lucky_orders")
         .select("*")
@@ -4710,7 +4704,8 @@ function renderAdminUserLines() {
   >
     <option value="Regular" ${(user.vipLevel || 'Regular') === 'Regular' ? 'selected' : ''}>Regular</option>
     <option value="VIP" ${user.vipLevel === 'VIP' ? 'selected' : ''}>VIP</option>
-    <option value="VIP 2" ${user.vipLevel === 'VIP 2' ? 'selected' : ''}>VIP 2</option>
+<option value="VIP 1" ${user.vipLevel === 'VIP 1' ? 'selected' : ''}>VIP 1</option>    
+<option value="VIP 2" ${user.vipLevel === 'VIP 2' ? 'selected' : ''}>VIP 2</option>
     <option value="VIP 3" ${user.vipLevel === 'VIP 3' ? 'selected' : ''}>VIP 3</option>
   </select>
 </div>
@@ -4895,11 +4890,22 @@ u.totalTasks = vipTaskLimit;
     return;
   }
 
-  // Stop when this membership's task limit is reached
-  if (Number(u.completedTasks || 0) >= vipTaskLimit) {
-    alert(`All ${vipTaskLimit} tasks completed!`);
-    return;
-  }
+  // Stop permanently when task limit is reached.
+// Only admin manual reset can unlock tasks again.
+const taskLimit = Number(
+  u.totalTasks || getCustomerTaskLimit(u) || 25
+);
+
+const completed = Number(
+  u.completedTasks || u.tasksCompleted || 0
+);
+
+if (completed >= taskLimit) {
+  alert(
+    "You have already completed your tasks today. Please contact customer service to activate tasks."
+  );
+  return;
+}
 
   const matchedDemoOrder = Object.values(
     typeof demoLuckyOrders === "object" && demoLuckyOrders ? demoLuckyOrders : {}
@@ -5161,7 +5167,9 @@ async function userResetTasks(userId) {
     renderAdminUserLines();
     if (typeof renderAll === "function") renderAll();
 
-    alert(`Reset confirmed! ${u.name} -> Tasks: 0/25, Today: $0.00`);
+alert(
+  `Admin Reset Successful! ${u.name} can now complete ${u.totalTasks || getCustomerTaskLimit(u)} tasks again.`
+);
   } catch (err) {
     console.error("Reset tasks error:", err);
     alert("Reset failed: " + (err.message || err));
@@ -6047,18 +6055,23 @@ if (membershipError) {
   return;
 }
 
-u.vipLevel = membership?.is_active === true
+u.vipActive = membership?.is_active === true;
+
+u.vipLevel = u.vipActive
   ? String(membership.vip_level || "Regular").trim()
   : "Regular";
 
+u.totalTasks = getCustomerTaskLimit(u);
+
 
 // Stop when the customer's daily task limit is reached
-const taskLimit = Number(
-  u.totalTasks || getCustomerTaskLimit(u) || 25
-);
+const taskLimit = Number(u.totalTasks || 25);
+const completed = Number(u.completedTasks || u.tasksCompleted || 0);
 
-if (Number(u.completedTasks || 0) >= taskLimit) {
-  alert(`You have completed all ${taskLimit} tasks.`);
+if (completed >= taskLimit) {
+  alert(
+    "You have already completed your tasks today. Please contact customer service to activate tasks."
+  );
   return;
 }
   const nextTaskNum = Number(u.completedTasks || 0) + 1;
@@ -6322,7 +6335,12 @@ async function saveBind() {
 }
 function openCustModal(type, presetAmount = "", luckyOrderId = null) {
       const u = getActiveUser();
-     pendingLuckyOrderId = type === "deposit1" && luckyOrderId
+ if (!u) {
+  alert("Please login first.");
+  return;
+}
+
+    pendingLuckyOrderId = type === "deposit1" && luckyOrderId
   ? String(luckyOrderId)
   : null;
 
@@ -6792,7 +6810,8 @@ async function confirmPaid() {
     };
     u.transactions = u.transactions || [];
     u.transactions.unshift(savedTx);
-    state.txHistory.unshift(savedTx);
+state.txHistory = state.txHistory || [];   
+ state.txHistory.unshift(savedTx);
     renderAdminTxLists();
     alert("Deposit request submitted.");
     closeModal();
