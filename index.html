@@ -7464,8 +7464,8 @@ async function decideAdminTx(id, decision) {
     // ==================== ADMIN AUTH, TX APPROVE/REJECT & SETTINGS ====================
  
 async function handleAdminLogin() {
-  const email = document.getElementById("admin-email")?.value.trim();
-  const password = document.getElementById("admin-password")?.value;
+  const email = document.getElementById("admin-login-user")?.value.trim();
+  const password = document.getElementById("admin-login-pass")?.value;
 
   if (!email || !password) {
     alert("Please enter email and password.");
@@ -7474,8 +7474,8 @@ async function handleAdminLogin() {
 
   try {
     const { data, error } = await sb.auth.signInWithPassword({
-      email,
-      password
+      email: email,
+      password: password
     });
 
     if (error) throw error;
