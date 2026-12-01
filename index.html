@@ -2054,20 +2054,27 @@ html body #customer-outer #cust-auth-screen .btn-primary {
         <div id="cust-page-profile" class="page">
             <div class="profile-top-card">
               <div style="display:flex; align-items:center; gap:12px; border-bottom:1px solid rgba(255,255,255,0.16); padding-bottom:10px; margin-bottom:10px;">
-                <div style="width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,0.14); border:2px solid #a5b4fc; display:flex; justify-content:center; align-items:center; font-size:19px;">
-                  <i class="fa-solid fa-user"></i>
-                </div>
-                <div>
-                  <h4 id="prof-name" style="font-size:15px;">Sara Khan</h4>
-                  <p id="prof-email" style="font-size:11px; opacity:0.85;">sara.khan@email.com</p>
-                  <p id="prof-phone" style="font-size:10px; opacity:0.75;">+971 50 987 6543</p>
-                  <div style="margin-top:4px; display:flex; gap:5px; flex-wrap:wrap;">
-                    <span id="prof-status-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #6ee7b7; font-size:10px; padding:1px 7px; border-radius:10px;">Active</span>
-                    <span id="prof-tier-badge" class="badge-tier" style="font-size:10px; padding:2px 8px;">Regular Account</span>
-                  </div>
-                </div>
-              </div>
+                <div style="width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,0.14); border:2px solid #a5b4fc; display:flex; justify-content:center; align-items:center; font-size:19px; flex-shrink:0;">
+  <i class="fa-solid fa-user"></i>
+</div>
+<div style="flex:1; min-width:0;">
+  <h4 id="prof-name" style="font-size:15px;">Sara Khan</h4>
+  <p id="prof-email" style="font-size:11px; opacity:0.85;">sara.khan@email.com</p>
+  <p id="prof-phone" style="font-size:10px; opacity:0.75;">+971 50 987 6543</p>
+  <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; width:100%;">
+    <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+      <span id="prof-status-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #6ee7b7; font-size:10px; padding:1px 7px; border-radius:10px;">Active</span>
+      <span id="prof-tier-badge" class="badge-tier" style="font-size:10px; padding:2px 8px;">Regular Account</span>
+    </div>
 
+    <!-- Right Corner: Chota Credit Score Card -->
+    <div id="cust-credit-score-badge" style="background:linear-gradient(135deg,#0f172a,#1e293b); color:#fbbf24; border:1px solid rgba(251,191,36,0.45); border-radius:8px; padding:3px 9px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; box-shadow:0 2px 6px rgba(0,0,0,0.2);">
+      <i class="fa-solid fa-shield-halved" style="color:#34d399;"></i>
+      <span>Credit Score:</span>
+      <strong id="cust-credit-score-val" style="color:#ffffff; font-size:12px;">100</strong>
+    </div>
+  </div>
+</div>
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="font-size:12px; opacity:0.88;" data-i18n="accBalanceShort">Account Balance:</span>
                 <h2 id="profile-balance" style="font-size:22px; color:#fde68a;">$0.00</h2>
@@ -3101,8 +3108,7 @@ function makeUserRecord(partial = {}) {
         partial.balance !== undefined && partial.balance !== null && partial.balance !== ""
           ? Number(partial.balance)
           : 0;
-
-      return {
+return {
         id: partial.id || ("usr_" + Date.now() + "_" + Math.floor(Math.random() * 1000)),
         customerCode: partial.customerCode || "",
         createdAt: Number(partial.createdAt || Date.now()),
@@ -3119,8 +3125,9 @@ function makeUserRecord(partial = {}) {
         tasksLocked: !!partial.tasksLocked,
         balance: Number.isFinite(parsedBalance) ? parsedBalance : 0,
         todayEarn: Number(partial.todayEarn || 0),
-   vipLevel: partial.vipLevel || "Regular",
+        vipLevel: partial.vipLevel || "Regular",
         vipActive: partial.vipActive === true,
+        creditScore: Number(partial.creditScore ?? 100),
         completedTasks: Number(partial.completedTasks || 0),
         totalTasks: Number(partial.totalTasks || getCustomerTaskLimit(partial)),
         boundWallet: partial.boundWallet || "TRC20 or Bank Transfer",
@@ -3128,7 +3135,6 @@ function makeUserRecord(partial = {}) {
         activeLuckyOrder: partial.activeLuckyOrder || null
       };
     }
-
     const defaultState = {
       adminCredentials: {
         email: "admin@globalecom.com",
@@ -3598,6 +3604,8 @@ const record = makeUserRecord({
     vipLevel: freshVipLevel,
     vipActive: freshVipActive,
     tier: freshVipActive ? freshVipLevel : "Regular Account",
+creditScore: Number(data.metadata?.creditScore ?? latestRecord.creditScore ?? 100),
+
 
     // VIP task limit and progress
     completedTasks: membershipChanged
@@ -4358,6 +4366,11 @@ const luckyOrderSlot = null;
   document.getElementById('prof-email').innerText = u.email;
   document.getElementById('prof-phone').innerText = u.phone;
   document.getElementById('prof-tier-badge').innerText = u.tier;
+const creditScoreEl = document.getElementById('cust-credit-score-val');
+  if (creditScoreEl) {
+    creditScoreEl.innerText = Number(u.creditScore ?? 100);
+  }
+
 
   let savedBindCache = null;
   try {
@@ -4447,19 +4460,11 @@ if (notifArea) {
     notifArea.innerHTML = `
       <div class="admin-push-notif" style="position:sticky; top:54px; z-index:80; border-left:4px solid #d97706; box-shadow:0 4px 12px rgba(120,53,15,0.14);">
         <div style="width:100%;">
-          <strong style="display:block; margin-bottom:4px; font-size:12px; color:#92400e;">
+          <strong style="display:block; margin-bottom:3px; font-size:12px; color:#92400e;">
             <i class="fa-solid fa-bell"></i> Admin Notice
           </strong>
-          <div style="font-size:12px; line-height:1.5; color:#78350f; margin-bottom:10px;">
+          <div style="font-size:12px; line-height:1.45; color:#78350f;">
             ${escapeLuckyText(notice)}
-          </div>
-          <div style="display:flex; gap:8px; justify-content:flex-end;">
-            <button type="button" class="btn-sm" style="background:#059669; padding:7px 14px;" onclick="acceptAdminVipNotice()">
-              <i class="fa-solid fa-check"></i> Yes
-            </button>
-            <button type="button" class="btn-sm" style="background:#64748b; padding:7px 14px;" onclick="cancelAdminVipNotice()">
-              <i class="fa-solid fa-xmark"></i> Cancel
-            </button>
           </div>
         </div>
       </div>
@@ -4774,6 +4779,24 @@ function renderAdminUserLines() {
             </select>
           </div>
 
+<div style="display:flex; align-items:center; gap:6px; background:#fefce8; padding:6px 10px; border-radius:9px; border:1px solid #fde047;">
+  <span style="font-size:11px; font-weight:700; color:#854d0e;">Credit Score:</span>
+  <input
+    type="number"
+    id="credit-score-input-${user.id}"
+    min="0"
+    max="100"
+    value="${Number(user.creditScore ?? 100)}"
+    style="width:58px; padding:4px 6px; border-radius:6px; border:1px solid #cbd5e1; font-size:11px; font-weight:700; text-align:center;"
+  />
+  <button
+    class="btn-sm"
+    style="background:#ca8a04; padding:5px 9px;"
+    onclick="userSetCreditScore('${user.id}')"
+  >
+    Save
+  </button>
+</div>
           <div style="display:flex; align-items:center; gap:6px; background:#eef2ff; padding:6px 10px; border-radius:9px; border:1px solid #c7d2fe;">
             <span style="font-size:11px; font-weight:700; color:#334155;">Slide Lock:</span>
             <label class="switch">
@@ -5418,6 +5441,24 @@ async function saveLiveCustomerControls(userId, patch) {
     alert("Setting update failed: " + err.message);
     renderAdminUserLines();
     return false;
+  }
+}
+
+async function userSetCreditScore(userId) {
+  const input = document.getElementById(`credit-score-input-${userId}`);
+  const scoreVal = Number(input?.value);
+
+  if (!Number.isFinite(scoreVal) || scoreVal < 0 || scoreVal > 100) {
+    alert("Credit Score 0 se 100 ke darmiyan enter karein.");
+    return;
+  }
+
+  const success = await saveLiveCustomerControls(userId, {
+    creditScore: Math.round(scoreVal)
+  });
+
+  if (success) {
+    alert("Credit Score updated to " + Math.round(scoreVal) + "!");
   }
 }
 
@@ -7807,118 +7848,6 @@ window.handleCustLogout = async function () {
         alert("Logout error: " + err.message);
     }
 };
-async function acceptAdminVipNotice() {
-  const u = typeof getActiveUser === "function" ? getActiveUser() : null;
-  if (!u || !u.id || typeof sb === "undefined" || !sb) return;
-
-  try {
-    // 1. VIP 1 membership active karein
-    const { error: vipErr } = await sb
-      .from("vip_memberships")
-      .upsert({
-        user_id: u.id,
-        vip_level: "VIP 1",
-        is_active: true,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "user_id" });
-
-    if (vipErr) throw vipErr;
-
-    // 2. Profile metadata update aur notification clear karein
-    const { data: profRow, error: readErr } = await sb
-      .from("profiles")
-      .select("metadata")
-      .eq("id", u.id)
-      .single();
-
-    if (readErr) throw readErr;
-
-    const nextMeta = {
-      ...(profRow?.metadata || {}),
-      vipLevel: "VIP 1",
-      vipActive: true,
-      tier: "VIP 1",
-      totalTasks: 5,
-      completedTasks: 0,
-      tasksCompleted: 0,
-      todayEarn: 0,
-      todayCommission: 0,
-      adminNotification: "",
-      productRevealed: false,
-      pendingTaskCommission: null
-    };
-
-    delete nextMeta.balance;
-    delete nextMeta.id;
-    delete nextMeta.email;
-    delete nextMeta.loginPassword;
-
-    const { error: updErr } = await sb
-      .from("profiles")
-      .update({ metadata: nextMeta })
-      .eq("id", u.id);
-
-    if (updErr) throw updErr;
-
-    // 3. Local state update karein
-    u.vipLevel = "VIP 1";
-    u.vipActive = true;
-    u.tier = "VIP 1";
-    u.totalTasks = 5;
-    u.completedTasks = 0;
-    u.tasksCompleted = 0;
-    u.todayEarn = 0;
-    u.todayCommission = 0;
-    u.adminNotification = "";
-    u.productRevealed = false;
-    u.pendingTaskCommission = null;
-
-    if (typeof renderAll === "function") renderAll();
-    alert("Congratulations! Your VIP 1 Membership is now Active (5 Tasks).");
-  } catch (err) {
-    console.error("VIP activation error:", err);
-    alert("Failed to activate VIP membership: " + (err.message || err));
-  }
-}
-
-async function cancelAdminVipNotice() {
-  const u = typeof getActiveUser === "function" ? getActiveUser() : null;
-  if (!u || !u.id || typeof sb === "undefined" || !sb) return;
-
-  try {
-    const { data: profRow, error: readErr } = await sb
-      .from("profiles")
-      .select("metadata")
-      .eq("id", u.id)
-      .single();
-
-    if (readErr) throw readErr;
-
-    const nextMeta = {
-      ...(profRow?.metadata || {}),
-      adminNotification: ""
-    };
-
-    delete nextMeta.balance;
-    delete nextMeta.id;
-    delete nextMeta.email;
-    delete nextMeta.loginPassword;
-
-    const { error: updErr } = await sb
-      .from("profiles")
-      .update({ metadata: nextMeta })
-      .eq("id", u.id);
-
-    if (updErr) throw updErr;
-
-    u.adminNotification = "";
-    if (typeof renderAll === "function") renderAll();
-  } catch (err) {
-    console.error("Cancel notice error:", err);
-    u.adminNotification = "";
-    if (typeof renderAll === "function") renderAll();
-  }
-}
 </script>
 </body>
 </html>
