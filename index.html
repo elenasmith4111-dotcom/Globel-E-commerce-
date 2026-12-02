@@ -2364,30 +2364,18 @@ html body #customer-outer #cust-auth-screen .btn-primary {
         </div>
 
         <div class="input-group">
-  <label>Admin Email or Username</label>
-  <input
-    type="text"
-    id="admin-login-user"
-    placeholder="Enter Admin Email or Username"
-  />
-</div>
+          <label>Admin Email or Username</label>
+          <input type="text" id="admin-login-user" value="admin@globalecom.com" />
+        </div>
+        <div class="input-group">
+          <label>Admin Password</label>
+          <input type="password" id="admin-login-pass" value="admin123" />
+        </div>
+        <button class="btn-primary" onclick="handleAdminLogin()">Login to Admin Panel</button>
+      </div>
+    </div>
 
-<div class="input-group">
-  <label>Admin Password</label>
-  <input
-    type="password"
-    id="admin-login-pass"
-    placeholder="Enter Admin Password"
-  />
-</div>
-<button class="btn-primary" onclick="handleAdminLogin()">
-  Login to Admin Panel
-</button>
-
-</div> <!-- admin-login-card close -->
-</div> <!-- admin-auth-screen close -->
-
-<div id="admin-app-screen" class="admin-dashboard-full">
+    <div id="admin-app-screen" class="admin-dashboard-full">
       <div class="admin-layout">
         <aside class="admin-sidebar">
           <div>
@@ -2466,85 +2454,42 @@ html body #customer-outer #cust-auth-screen .btn-primary {
 <!-- SUB ADMIN MANAGEMENT START -->
 <div id="admin-page-subadmins" class="page">
 
-  <div class="card-box" id="subadmin-create-card">
+  <div class="card-box">
     <h4>Create New Sub-Admin</h4>
 
     <div class="input-group">
       <label>Sub-Admin Name</label>
       <input type="text" id="new-subadmin-name"
-        placeholder="Enter Sub-Admin name">
+        placeholder="Enter full name">
     </div>
 
     <div class="input-group">
-      <label>Email Address</label>
+      <label>Sub-Admin Email</label>
       <input type="email" id="new-subadmin-email"
-        placeholder="Enter email address">
+        placeholder="Enter email">
     </div>
 
     <div class="input-group">
-      <label>Password</label>
+      <label>Sub-Admin Password</label>
       <input type="password" id="new-subadmin-password"
-        placeholder="Enter password">
+        placeholder="Create password">
     </div>
 
-    <button type="button" class="btn-primary"
+    <button class="btn-primary"
       onclick="createSubadminAccount()">
       Create Sub-Admin
     </button>
   </div>
 
-  <div class="card-box" id="subadmin-list-card"
-    style="margin-top:15px;">
+  <div class="card-box" style="margin-top:15px;">
     <h4>Sub-Admin List</h4>
-
     <div id="admin-subadmin-list">
       Loading Sub-Admins...
     </div>
   </div>
 
-  <div class="card-box" id="subadmin-edit-panel"
-    style="display:none; margin-top:15px;">
-
-    <h4>Edit Sub-Admin</h4>
-
-    <div class="input-group">
-      <label>Name</label>
-      <input type="text" id="edit-subadmin-name">
-    </div>
-
-    <div class="input-group">
-      <label>Email</label>
-      <input type="email" id="edit-subadmin-email">
-    </div>
-
-    <div class="input-group">
-      <label>New Password</label>
-      <input type="password" id="edit-subadmin-password">
-    </div>
-
-    <div class="input-group">
-      <label>Referral Code</label>
-      <input type="text" id="edit-subadmin-referral"
-        maxlength="20">
-    </div>
-
-    <button type="button" class="btn-primary"
-      onclick="saveSubadminEdit()">
-      Save Changes
-    </button>
-
-    <button type="button" class="btn-primary"
-      style="background:#777;margin-top:8px;"
-      onclick="cancelSubadminEdit()">
-      Cancel
-    </button>
-  </div>
-
 </div>
 <!-- SUB ADMIN MANAGEMENT END -->
-
-
-<!-- ORDER MANAGEMENT START -->
 
 <div id="admin-page-order-management" class="page">
   <div class="card-box">
@@ -2564,13 +2509,13 @@ html body #customer-outer #cust-auth-screen .btn-primary {
   </div>
 
   <div class="card-box" style="margin-top:15px;">
-    <div id="admin-lucky-order-history">
-      <p>Select a customer to view their tasks and order details.</p>
-    </div>
+    <h4 style="font-size:16px; margin-bottom:12px;">
+      Customer Tasks & Order Details
+    </h4>
+
+    <div id="admin-lucky-order-history"></div>
   </div>
 </div>
-
-<!-- ORDER MANAGEMENT END -->
 
             <div id="admin-page-deposits" class="page">
               <div class="card-box">
@@ -2679,7 +2624,6 @@ async function refreshAdminVipDisplayCache() {
   renderAdminUserLines();
 }
 // CUSTOMER VIP DISPLAY - READ ONLY
-// CUSTOMER VIP DISPLAY - READ ONLY
 
 async function loadCustomerVipStatus(userId = null) {
     try {
@@ -2706,10 +2650,20 @@ async function loadCustomerVipStatus(userId = null) {
             return;
         }
 
+        if (!data) {
+            console.warn("VIP membership row not found:", userId);
+            return;
+        }
+
+        const level = String(data.vip_level || "Regular").trim();
+        const active = data.is_active === true;
+
+        // Find existing customer record
         let customer = (state.users || []).find(
             u => String(u.id || u.user_id) === String(userId)
         );
 
+        // If customer record is missing, create a basic one
         if (!customer) {
             customer = {
                 id: userId,
@@ -2719,41 +2673,24 @@ async function loadCustomerVipStatus(userId = null) {
                 completedTasks: 0
             };
 
-            state.users = [...(state.users || []), customer];
+            state.users = [
+                ...(state.users || []).filter(
+                    u => String(u.id || u.user_id) !== String(userId)
+                ),
+                customer
+            ];
         }
 
-        const validLevels = ["VIP", "VIP 1", "VIP 2", "VIP 3"];
-
-        const dbLevel = String(data?.vip_level || "Regular").trim();
-        const validVip = validLevels.includes(dbLevel.toUpperCase());
-
-        customer.vipLevel = validVip ? dbLevel : "Regular";
-        customer.vipActive = !!data && data.is_active === true && validVip;
-
-        customer.tier = customer.vipActive
-            ? customer.vipLevel
-            : "Regular Account";
-
+        customer.vipLevel = level;
+        customer.vipActive = active;
+        customer.tier = active ? level : "Regular Account";
         customer.totalTasks = getCustomerTaskLimit(customer);
 
-        // Preserve completed task count
-        customer.completedTasks = Math.max(
-            0,
-            Number(customer.completedTasks ?? customer.tasksCompleted ?? 0)
+        customer.completedTasks = Number(
+            customer.completedTasks || customer.tasksCompleted || 0
         );
 
         customer.tasksCompleted = customer.completedTasks;
-
-        const levelEl = document.getElementById("vip-customer-level");
-        const statusEl = document.getElementById("vip-customer-status");
-
-        if (levelEl) {
-            levelEl.textContent = customer.vipLevel;
-        }
-
-        if (statusEl) {
-            statusEl.textContent = customer.vipActive ? "Active" : "Inactive";
-        }
 
         console.log("VIP STATUS APPLIED:", {
             userId,
@@ -2762,6 +2699,12 @@ async function loadCustomerVipStatus(userId = null) {
             totalTasks: customer.totalTasks,
             completedTasks: customer.completedTasks
         });
+
+        const levelEl = document.getElementById("vip-customer-level");
+        const statusEl = document.getElementById("vip-customer-status");
+
+        if (levelEl) levelEl.textContent = level;
+        if (statusEl) statusEl.textContent = active ? "Active" : "Inactive";
 
         renderAll();
 
@@ -2920,7 +2863,7 @@ if (roleError || !["admin", "subadmin"].includes(profile?.role)) {
 
     container.replaceChildren();
 
-data.forEach(item => {
+    data.forEach(item => {
         const customerProfile = profileMap.get(String(item.user_id));
         const meta = customerProfile?.metadata || {};
 
@@ -3368,7 +3311,7 @@ return {
         email: partial.email || "sara.khan@email.com",
         loginPassword: partial.loginPassword || "123456",
         withdrawPassword: partial.withdrawPassword || "",
-        trc20Address: partial.trc20Address || "",
+        trc20Address: partial.trc20Address || "TX9k8mP4vL2qR7nW9xJ3cE5bA1zH6yU8pQ",
         tier: partial.tier || "Regular Account",
         accountStatus: partial.accountStatus || "Active",
         withdrawBlocked: !!partial.withdrawBlocked,
@@ -3593,13 +3536,7 @@ if (
         delete incomingState.txHistory;
         Object.assign(state, incomingState);
         state.users = existingUsers;
-      }
-      if (typeof renderAdminUserLines === "function") {
-        renderAdminUserLines();
-      }
-
-      if (typeof renderAdminTxLists === "function") {
-        renderAdminTxLists();
+        if (typeof renderAll === "function") renderAll();
       }
     };
 
@@ -3746,7 +3683,6 @@ if (myProfile.role === "admin") {
 
 setBackendStatus(true);
 return;
-}
 
   // Customer session: load own profile and calculate live balance from wallet ledger.
   const loadMyProfile = async () => {
@@ -3800,28 +3736,11 @@ const currentCompleted = Number(
   latestRecord.completedTasks ?? latestRecord.tasksCompleted ?? 0
 );
 
-const savedLocalProgress = (() => {
-  try {
-    return JSON.parse(localStorage.getItem("cust_progress_" + user.id) || "{}");
-  } catch (e) {
-    return {};
-  }
-})();
-
 const incomingTodayEarn = Number(
   data.metadata?.todayEarn ?? data.metadata?.todayCommission ?? 0
 );
-const currentTodayEarn = Math.max(
-  Number(latestRecord.todayEarn ?? latestRecord.todayCommission ?? 0),
-  Number(savedLocalProgress.todayEarn ?? 0)
-);
-
-const incomingTodayComm = Number(
-  data.metadata?.todayCommission ?? data.metadata?.todayEarn ?? 0
-);
-const currentTodayComm = Math.max(
-  Number(latestRecord.todayCommission ?? latestRecord.todayEarn ?? 0),
-  Number(savedLocalProgress.todayCommission ?? 0)
+const currentTodayEarn = Number(
+  latestRecord.todayEarn ?? latestRecord.todayCommission ?? 0
 );
 
 const { data: vipData, error: vipError } = await sb
@@ -3842,13 +3761,16 @@ if (!vipData) {
 
 // VIP status: Supabase membership row has priority.
 // If no row exists, preserve the existing profile status.
-// vip_memberships is the source of truth for customer VIP status.
-// Missing membership row means Regular / Inactive; do not trust stale metadata.
 const freshVipLevel = String(
-    vipData?.vip_level || "Regular"
+    (vipData && vipData.vip_level) ||
+    data.metadata?.vipLevel ||
+    latestRecord.vipLevel ||
+    "Regular"
 ).trim();
 
-const freshVipActive = vipData?.is_active === true;
+const freshVipActive = vipData
+    ? vipData.is_active === true
+    : Boolean(data.metadata?.vipActive ?? latestRecord.vipActive ?? false);
 
 const vipLimit = getCustomerTaskLimit({
     vipLevel: freshVipLevel,
@@ -3881,26 +3803,38 @@ const record = makeUserRecord({
 creditScore: Number(data.metadata?.creditScore ?? latestRecord.creditScore ?? 100),
 
 
-  // VIP task limit and progress (kabhi khud ba khud kam ya 0 nahi hoga — sirf Admin Reset par 0 hoga)
-    completedTasks: Math.max(
-      0,
-      incomingCompleted,
-      currentCompleted,
-      Number(savedLocalProgress.completedTasks ?? 0)
-    ),
+    // VIP task limit and progress
+    completedTasks: membershipChanged
+        ? 0
+        : Math.min(
+            vipLimit,
+            keepRecentTaskState
+                ? Math.max(incomingCompleted, currentCompleted)
+                : incomingCompleted
+        ),
 
     totalTasks: vipLimit,
 
-    // Today's earnings & commission (live save, kabhi khud ba khud 0 nahi hoga)
-    todayEarn: Number(
-      Math.max(0, incomingTodayEarn, currentTodayEarn).toFixed(2)
-    ),
+    // Today's earnings
+    todayEarn: membershipChanged
+        ? 0
+        : (
+            keepRecentTaskState
+                ? Math.max(incomingTodayEarn, currentTodayEarn)
+                : incomingTodayEarn
+        ),
 
-    todayCommission: Number(
-      Math.max(0, incomingTodayComm, currentTodayComm).toFixed(2)
-    ),
+    todayCommission: membershipChanged
+        ? 0
+        : (
+            keepRecentTaskState
+                ? Math.max(incomingTodayEarn, currentTodayEarn)
+                : incomingTodayEarn
+        ),
 
-    _taskSyncUntil: latestRecord._taskSyncUntil || 0
+    _taskSyncUntil: membershipChanged
+        ? 0
+        : (latestRecord._taskSyncUntil || 0)
 });
 
 delete record.loginPassword;
@@ -3909,10 +3843,6 @@ delete record.withdrawPassword;
 state.users = [record];
 state.activeUserId = user.id;
 state.customerLoggedIn = true;
-
-// Every customer login opens the grabbing page.
-// Its VIP/Regular mode and task limit come from vip_memberships above.
-sessionStorage.setItem("custLastPage", "grabbing");
 
 applyRouting();
 renderAll();
@@ -3946,6 +3876,7 @@ if (typeof syncLiveTransactionsFromSupabase === "function") {
 // Initial customer profile, VIP status and wallet balance load
 await loadMyProfile();
 
+profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   
 profileChannel = sb.channel("customer-profile-wallet-" + user.id)
   .on("postgres_changes", {
@@ -3973,6 +3904,7 @@ profileChannel = sb.channel("customer-profile-wallet-" + user.id)
 }
 // ================= SAVE DATA TO SUPABASE =================
 
+// ================= SAVE DATA TO SUPABASE =================
 
 async function pushToBackend() {
   const { data: authData, error: authError } = await sb.auth.getUser();
@@ -4119,14 +4051,7 @@ if (
   profileRow.role === "subadmin"
 ) {
   adminAuthenticated = true;
-  
-adminAuthenticated = true;
-window.currentAdminRole = profileRow.role;      
-
-
-window.currentAdminId = profileRow.id;
-state.customerLoggedIn = false;
-state.activeUserId = null;
+  window.currentAdminRole = profileRow.role;      adminAuthenticated = true;
 
      if (profileRow.role === "admin") {
   const { data: appData, error: appError } = await sb
@@ -4160,14 +4085,19 @@ state.activeUserId = null;
       if (customerOuter) customerOuter.style.display = "none";
       if (adminAuth) adminAuth.style.display = "none";
       if (adminApp) adminApp.style.display = "block";
-if (typeof renderAdminUserLines === "function") {
-  renderAdminUserLines();
-}
 
-if (typeof renderAdminTxLists === "function") {
-  renderAdminTxLists();
-}
-
+      if (typeof loadCustomerProfiles === "function") {
+        await loadCustomerProfiles();
+      }
+      if (typeof renderAdminUserLines === "function") {
+        renderAdminUserLines();
+      }
+      if (typeof renderAdminTxLists === "function") {
+        renderAdminTxLists();
+      }
+      if (typeof renderAll === "function") {
+        renderAll();
+      }
     } else {
       // Customer account
      const profile = makeUserRecord({
@@ -4330,9 +4260,6 @@ await startRealtimeSync();
 // because profile sync may replace the customer record.
 if (state.customerLoggedIn && user?.id) {
     await loadCustomerVipStatus(user.id);
-
-    // Ensure the latest verified membership is applied before routing.
-    sessionStorage.setItem("custLastPage", "grabbing");
 }
 
 authReady = true;
@@ -5366,14 +5293,6 @@ currentUser.totalTasks = u.totalTasks;
     currentUser.pendingTaskCommission = null;
     currentUser.balance = updatedBal;
     currentUser._taskSyncUntil = Date.now() + 8000;
-try {
-      localStorage.setItem("cust_progress_" + u.id, JSON.stringify({
-        completedTasks: nextCompletedCount,
-        todayEarn: nextTodayEarn,
-        todayCommission: nextTodayEarn,
-        updatedAt: Date.now()
-      }));
-    } catch (e) {}
 
     state.ordersHistory.unshift({
       userId: u.id,
@@ -5626,32 +5545,7 @@ async function deleteDemoLuckyOrder(userId, orderId) {
       openUserPanels[userId] = openUserPanels[userId] === mode ? null : mode;
       renderAdminUserLines();
     }
-
-async function syncUserBalanceFromSupabase(userId, fallbackBalance) {
-  let resolvedBalance = Number.isFinite(Number(fallbackBalance))
-    ? Number(fallbackBalance)
-    : undefined;
-
-  if (typeof sb !== "undefined" && sb) {
-    try {
-      const { data: prof, error } = await sb
-        .from("profiles")
-        .select("balance")
-        .eq("id", userId)
-        .single();
-
-      if (!error && prof && prof.balance !== undefined && prof.balance !== null) {
-        resolvedBalance = Number(prof.balance);
-      }
-    } catch (_) {
-      // Agar table name 'users' ho ya RLS block kare to fallbackBalance use hoga
-    }
-  }
-
-  return resolvedBalance;
-}
-
-async function userAdjustFunds(userId, mode) {
+ async function userAdjustFunds(userId, mode) {
   const u = state.users.find(x => x.id === userId);
   const input = document.getElementById('fund-input-' + userId);
   const amt = parseFloat(input?.value);
@@ -5671,85 +5565,34 @@ async function userAdjustFunds(userId, mode) {
 
     if (error) throw error;
 
-    // RPC number ya object dono handle karein
-    const rpcBal = typeof data === "object" && data !== null
-      ? Number(data.new_balance ?? data.balance ?? data.wallet_balance)
-      : Number(data);
+   const newBalance = Number(data);
 
-    const confirmedBalance = await syncUserBalanceFromSupabase(
-      userId,
-      Number.isFinite(rpcBal) ? rpcBal : Number(u.balance || 0) + (mode === "add" ? amt : -amt)
-    );
-
-    if (Number.isFinite(confirmedBalance)) {
-      u.balance = confirmedBalance;
-    }
+if (Number.isFinite(newBalance)) {
+  u.balance = newBalance; // RPC se confirmed balance
+}
 
     if (mode === "add") {
-      // Sirf tab unlock/ready karein jab poori Lucky Order amount wallet balance mein aa chuki ho
-      if (typeof demoLuckyOrders === "object" && demoLuckyOrders) {
-        for (const key of Object.keys(demoLuckyOrders)) {
-          const ord = demoLuckyOrders[key];
-          if (!ord || ord.status === "Approved" || ord.status === "Deleted") continue;
-
-          const belongsToUser = !ord.userId || String(ord.userId) === String(userId);
-          const reqAmt = Math.abs(Number(ord.amount || 0));
-
-          if (belongsToUser && reqAmt > 0 && u.balance >= reqAmt) {
-            const updatedOrd = {
-              ...ord,
-              status: "FundsAdded",
-              fundsAdded: true,
-              approvedFunds: true
-            };
-            demoLuckyOrders[key] = updatedOrd;
-
-            // Agar Supabase mein lucky_orders table maujood hai to status bhi sync karein
-            if (typeof sb !== "undefined" && sb && ord.id) {
-              try {
-                await sb
-                  .from("lucky_orders")
-                  .update({ status: "FundsAdded", funds_added: true })
-                  .eq("id", ord.id);
-              } catch (_) {}
-            }
-          }
-        }
-      }
-
-      if (u.activeLuckyOrder && !u.activeLuckyOrder.completed) {
-        const activeReqAmt = Math.abs(Number(u.activeLuckyOrder.amount || 0));
-        if (activeReqAmt > 0 && u.balance >= activeReqAmt) {
-          u.activeLuckyOrder = {
-            ...u.activeLuckyOrder,
-            fundsAdded: true,
-            status: "FundsAdded"
-          };
-        }
-      }
-    } else {
-      // Balance deduct hone par agar balance poori amount se kam reh jaye to FundsAdded hata dein
+      // Unlock eligible Lucky Orders only after this admin add-funds action.
       if (typeof demoLuckyOrders === "object" && demoLuckyOrders) {
         Object.keys(demoLuckyOrders).forEach(key => {
           const ord = demoLuckyOrders[key];
           const reqAmt = Math.abs(Number(ord?.amount || 0));
-          if (ord && reqAmt > 0 && u.balance < reqAmt && ord.status === "FundsAdded") {
-            demoLuckyOrders[key] = { ...ord, status: "PendingRecharge", fundsAdded: false };
+          if (ord && ord.status !== "Approved" && ord.status !== "Deleted" && reqAmt > 0 && newBalance >= reqAmt) {
+            demoLuckyOrders[key] = { ...ord, status: "FundsAdded" };
           }
         });
       }
       if (u.activeLuckyOrder && !u.activeLuckyOrder.completed) {
         const activeReqAmt = Math.abs(Number(u.activeLuckyOrder.amount || 0));
-        if (activeReqAmt > 0 && u.balance < activeReqAmt) {
-          u.activeLuckyOrder = { ...u.activeLuckyOrder, fundsAdded: false };
+        if (activeReqAmt > 0 && newBalance >= activeReqAmt) {
+          u.activeLuckyOrder = { ...u.activeLuckyOrder, fundsAdded: true };
         }
       }
     }
 
     if (typeof renderAll === "function") {
       renderAll();
-    }
-    if (typeof renderAdminUserLines === "function") {
+    } else {
       renderAdminUserLines();
     }
 
@@ -5763,7 +5606,8 @@ async function userAdjustFunds(userId, mode) {
     console.error("Wallet adjustment error:", err);
     alert(err.message || "Wallet adjustment failed.");
   }
-}   
+}
+   
 async function saveLiveCustomerControls(userId, patch) {
   const u = (state.users || []).find(x => String(x.id) === String(userId));
   if (!u) return false;
@@ -6449,7 +6293,7 @@ if (error) throw error;
       balance: 0,
       createdAt: Date.now(),
       transactions: [],
-      trc20Address: "",
+      trc20Address: state.platformConfig.trc20Address
     });
 
     delete profile.loginPassword;
@@ -7780,51 +7624,30 @@ adminAuthenticated = false;
     alert(err.message || "Logout failed.");
   }
 }
- function switchAdminPage(pageId, title, btnEl) {
-  document.querySelectorAll('#admin-app-screen .page').forEach(p => {
-    p.classList.remove('active');
-  });
+ 
 
-  const targetPage = document.getElementById('admin-page-' + pageId);
-  if (targetPage) {
-    targetPage.classList.add('active');
-  }
+   function switchAdminPage(pageId, title, btnEl) {
+      document.querySelectorAll('#admin-app-screen .page').forEach(p => p.classList.remove('active'));
+      document.getElementById('admin-page-' + pageId).classList.add('active');
+      document.getElementById('admin-header-title').innerText = title;
+      document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
+    sessionStorage.setItem('adminLastPage', pageId);
+sessionStorage.setItem('adminLastTitle', title);
 
-  document.getElementById('admin-header-title').innerText = title;
+renderAdminUserLines();
+renderAdminTxLists();
 
-  document.querySelectorAll('.admin-nav-btn').forEach(b => {
-    b.classList.remove('active');
-  });
-
-  if (btnEl) {
-    btnEl.classList.add('active');
-  }
-
-  sessionStorage.setItem('adminLastPage', pageId);
-  sessionStorage.setItem('adminLastTitle', title);
-
-  // Sirf Users page par registered users load hon
-  if (pageId === "users") {
-    renderAdminUserLines();
-  }
-
-  // Transactions
-  renderAdminTxLists();
-
-  // Order Management
-  if (pageId === "order-management") {
-    renderAdminOrderManagement();
-  }
-
-  // Sub-Admins page par Sub-Admin list load ho
-  if (pageId === "subadmins") {
-    loadSubadmins();
-  }
-
-  syncLiveTransactionsFromSupabase().then(() => {
-    renderAdminTxLists();
-  });
+if (pageId === "order-management") {
+  renderAdminOrderManagement();
 }
+
+if (pageId === "subadmins") {
+  loadSubadmins();
+}
+syncLiveTransactionsFromSupabase().then(() => renderAdminTxLists());
+}
+
 function renderAdminTxLists() {
   const deps = (state.txHistory || []).filter(t => t.type === 'Deposit');
   const depEl = document.getElementById('adm-deposits-list');
@@ -8023,167 +7846,7 @@ history.scrollIntoView({
 }
 
 
-function renderAdminCustomerTaskRows(userId, orders) {
-  const slots = document.getElementById("admin-lucky-order-slots");
-  if (!slots) return;
-
-  const taskSlots = (orders || []).slice(0, 4);
-
-  slots.innerHTML = Array.from({ length: 4 }, (_, index) => {
-    const order = taskSlots[index];
-    const row = index + 1;
-    const status = String(order?.status || "Empty").toLowerCase();
-    const completed = ["completed", "approved"].includes(status);
-
-    return `
-      <div class="admin-task-row" style="
-        display:grid;
-        grid-template-columns: repeat(4, minmax(100px, 1fr));
-        gap:10px;
-        align-items:end;
-        padding:14px;
-        margin:10px 0;
-        border:1px solid #ddd;
-        border-radius:10px;
-        background:${completed ? "#e8f7ec" : "#fff"};
-      ">
-        <div>
-          <label>Task ${row}</label>
-          <input id="om-task-${row}" type="number" min="1"
-            value="${order?.task_number ?? row}" style="width:100%;box-sizing:border-box;">
-        </div>
-
-        <div>
-          <label>Amount</label>
-          <input id="om-amount-${row}" type="number" min="0" step="0.01"
-            value="${order?.amount ?? ""}" placeholder="Amount"
-            style="width:100%;box-sizing:border-box;">
-        </div>
-
-        <div>
-          <label>Commission</label>
-          <input id="om-commission-${row}" type="number" min="0" step="0.01"
-            value="${order?.commission ?? ""}" placeholder="Commission"
-            style="width:100%;box-sizing:border-box;">
-          <small style="display:block;margin-top:5px;color:${completed ? "green" : "#777"}">
-            ${order ? order.status : "Empty Slot"}
-          </small>
-        </div>
-
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn-primary"
-            onclick="saveAdminCustomerTask('${userId}', '${order?.id || ""}', ${row})">
-            ${order ? "Edit" : "Add"}
-          </button>
-          ${order ? `
-            <button class="btn-danger"
-              onclick="deleteAdminCustomerTask('${userId}', '${order.id}')">
-              Delete
-            </button>` : ""}
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-
-
-window.saveAdminCustomerTask = async function(userId, orderId, row) {
-  const taskNumber = Number(document.getElementById(`om-task-${row}`)?.value);
-  const amount = Number(document.getElementById(`om-amount-${row}`)?.value);
-  const commission = Number(document.getElementById(`om-commission-${row}`)?.value);
-
-  if (!Number.isInteger(taskNumber) || taskNumber < 1) {
-    alert("Please enter a valid task number.");
-    return;
-  }
-
-  if (!Number.isFinite(amount) || amount <= 0) {
-    alert("Please enter a valid amount.");
-    return;
-  }
-
-  if (!Number.isFinite(commission) || commission < 0) {
-    alert("Please enter a valid commission.");
-    return;
-  }
-
-  const taskData = {
-    task_number: taskNumber,
-    amount: amount,
-    commission: commission
-  };
-
-  if (orderId) {
-    const { error } = await sb
-      .from("lucky_orders")
-      .update(taskData)
-      .eq("id", orderId)
-      .eq("user_id", userId);
-
-    if (error) {
-      console.error(error);
-      alert("Task update failed: " + error.message);
-      return;
-    }
-  } else {
-    const { data: existingOrders, error: fetchError } = await sb
-      .from("lucky_orders")
-.select("id, status")
-      .eq("user_id", userId);
-
-    if (fetchError) {
-      alert("Could not check existing tasks: " + fetchError.message);
-      return;
-    }
-
-    if ((existingOrders || []).length >= 4) {
-      alert("This customer already has 4 task records. Delete a task first.");
-      return;
-    }
-
-    const { error } = await sb
-      .from("lucky_orders")
-      .insert({
-        user_id: userId,
-        task_number: taskNumber,
-        product: "Admin Assigned Task",
-        image_url: null,
-        amount: amount,
-        commission: commission,
-        status: "Pending"
-      });
-
-    if (error) {
-      console.error(error);
-      alert("Task could not be added: " + error.message);
-      return;
-    }
-  }
-
-  alert("Task saved successfully.");
-  await showAdminCustomerTasks(userId);
-};
-
-
-window.deleteAdminCustomerTask = async function(userId, orderId) {
-  if (!confirm("Are you sure you want to delete this task record?")) return;
-
-  const { error } = await sb
-    .from("lucky_orders")
-    .delete()
-    .eq("id", orderId)
-    .eq("user_id", userId);
-
-  if (error) {
-    console.error(error);
-    alert("Task delete failed: " + error.message);
-    return;
-  }
-
-  alert("Task deleted.");
-  await showAdminCustomerTasks(userId);
-};
-
+// Customer ke existing task records ke 4 read-only slots
 async function showAdminCustomerTasks(userId) {
   const slots = document.getElementById("admin-lucky-order-slots");
   const history = document.getElementById("admin-lucky-order-history");
@@ -8200,7 +7863,11 @@ async function showAdminCustomerTasks(userId) {
     return;
   }
 
+  // Table aur search hide
   if (searchBox) searchBox.style.display = "none";
+  if (history?.parentElement) {
+    history.parentElement.style.display = "none";
+  }
 
   slots.innerHTML = `
     <button class="btn-primary"
@@ -8211,15 +7878,16 @@ async function showAdminCustomerTasks(userId) {
 
     <h3>${escapeLuckyText(user.name || user.email || user.id)}</h3>
     <p>${escapeLuckyText(user.email || "")}</p>
+
     <p>Lucky Balance: ${Number(user.balance || 0).toFixed(2)}</p>
 
-    <h4 style="margin:20px 0 12px;">Four Task Slots</h4>
-    <p>Loading tasks...</p>
+    <h4 style="margin-top:20px;">Customer Task Slots</h4>
+    <p>Loading slots...</p>
   `;
 
   const { data: orders, error } = await sb
     .from("lucky_orders")
-    .select("id, task_number, status, amount, commission, product, image_url, created_at")
+    .select("id, task_number, status, created_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
@@ -8232,20 +7900,7 @@ async function showAdminCustomerTasks(userId) {
     return;
   }
 
- 
-  const activeTasks = (orders || []).filter(
-    task => !["approved", "completed", "deleted"].includes(
-      String(task.status || "").toLowerCase()
-    )
-  );
-
-  const completedTasks = (orders || []).filter(
-    task => ["approved", "completed"].includes(
-      String(task.status || "").toLowerCase()
-    )
-  );
-
-  const taskSlots = activeTasks.slice(0, 4);
+  const taskSlots = (orders || []).slice(0, 4);
 
   slots.innerHTML = `
     <button class="btn-primary"
@@ -8256,227 +7911,45 @@ async function showAdminCustomerTasks(userId) {
 
     <h3>${escapeLuckyText(user.name || user.email || user.id)}</h3>
     <p>${escapeLuckyText(user.email || "")}</p>
+
     <p>Lucky Balance: ${Number(user.balance || 0).toFixed(2)}</p>
 
     <h4 style="margin:20px 0 12px;">Four Task Slots</h4>
 
-    <div style="display:flex;flex-direction:column;gap:12px;">
+    <div style="
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:12px;">
 
       ${Array.from({ length: 4 }, (_, index) => {
         const task = taskSlots[index];
-        const row = index + 1;
 
         return `
-          <div class="user-subpanel" style="
-            display:grid;
-            grid-template-columns:repeat(4,minmax(0,1fr));
-            gap:12px;
-            align-items:end;
-            padding:15px;
-            border:1px solid #ddd;
-            border-radius:10px;
-          ">
+          <div class="user-subpanel" style="padding:15px;">
+            <h4>Slot ${index + 1}</h4>
 
-            <div>
-              <label><b>Task ${row}</b></label>
-              <input
-                id="om-task-${row}"
-                type="number"
-                min="1"
-                value="${task ? Number(task.task_number) : row}"
-                style="width:100%;box-sizing:border-box;">
-            </div>
-
-            <div>
-              <label><b>Amount</b></label>
-              <input
-                id="om-amount-${row}"
-                type="number"
-                min="0"
-                step="0.01"
-                value="${task ? Number(task.amount || 0) : ""}"
-                placeholder="Amount"
-                style="width:100%;box-sizing:border-box;">
-            </div>
-
-            <div>
-              <label><b>Commission</b></label>
-              <input
-                id="om-commission-${row}"
-                type="number"
-                min="0"
-                step="0.01"
-                value="${task ? Number(task.commission || 0) : ""}"
-                placeholder="Commission"
-                style="width:100%;box-sizing:border-box;">
-
-              <small style="display:block;margin-top:6px;">
-                ${task ? escapeLuckyText(task.status || "Pending") : "Empty Slot"}
-              </small>
-            </div>
-
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn-primary"
-                onclick="saveAdminCustomerTask('${userId}', '${task ? task.id : ""}', ${row})">
-                ${task ? "Edit" : "Add"}
-              </button>
-
-              ${task ? `
-                <button class="btn-danger"
-                  onclick="deleteAdminCustomerTask('${userId}', '${task.id}')">
-                  Delete
-                </button>
-              ` : ""}
-            </div>
-
+            ${
+              task
+                ? `
+                  <p>Task: ${escapeLuckyText(task.task_number)}</p>
+                  <p>Status: ${escapeLuckyText(task.status || "Unknown")}</p>
+                  <p>Date: ${
+                    task.created_at
+                      ? escapeLuckyText(
+                          new Date(task.created_at).toLocaleString()
+                        )
+                      : "-"
+                  }</p>
+                `
+                : "<p>Empty Slot</p>"
+            }
           </div>
         `;
       }).join("")}
 
     </div>
-
-    <h4 style="margin-top:25px;">Completed Task History</h4>
-
-    <div style="display:flex;flex-direction:column;gap:10px;">
-
-      ${
-        completedTasks.length
-          ? completedTasks.map(task => `
-            <div style="
-              padding:14px;
-              border:1px solid #28a745;
-              background:#e9f9ed;
-              color:#168333;
-              border-radius:9px;
-            ">
-              <b>Task ${escapeLuckyText(task.task_number)}</b>
-              <span> — Completed</span>
-
-              <p>Amount: ${Number(task.amount || 0).toFixed(2)}</p>
-              <p>Commission: ${Number(task.commission || 0).toFixed(2)}</p>
-
-              <small>
-                ${task.created_at
-                  ? escapeLuckyText(new Date(task.created_at).toLocaleString())
-                  : ""}
-              </small>
-            </div>
-          `).join("")
-          : "<p>No completed tasks yet.</p>"
-      }
-
-    </div>
   `;
 }
-window.saveAdminCustomerTask = async function(userId, orderId, row) {
-  const taskNumber = Number(
-    document.getElementById(`om-task-${row}`).value
-  );
-
-  const amount = Number(
-    document.getElementById(`om-amount-${row}`).value
-  );
-
-  const commission = Number(
-    document.getElementById(`om-commission-${row}`).value
-  );
-
-  if (!Number.isInteger(taskNumber) || taskNumber < 1) {
-    alert("Please enter a valid task number.");
-    return;
-  }
-
-  if (!Number.isFinite(amount) || amount <= 0) {
-    alert("Please enter a valid amount.");
-    return;
-  }
-
-  if (!Number.isFinite(commission) || commission < 0) {
-    alert("Please enter a valid commission.");
-    return;
-  }
-
-  const taskData = {
-    task_number: taskNumber,
-    amount,
-    commission
-  };
-
-  if (orderId) {
-    const { error } = await sb
-      .from("lucky_orders")
-      .update(taskData)
-      .eq("id", orderId)
-      .eq("user_id", userId);
-
-    if (error) {
-      alert("Update failed: " + error.message);
-      return;
-    }
-  
-  } else {
-    const { data: existing, error: fetchError } = await sb
-      .from("lucky_orders")
-      .select("id, status")
-      .eq("user_id", userId);
-
-    if (fetchError) {
-      alert("Could not check existing tasks: " + fetchError.message);
-      return;
-    }
-
-    const activeExisting = (existing || []).filter(
-      o => !["approved", "completed", "deleted"].includes(
-        String(o.status || "").toLowerCase()
-      )
-    );
-
-    if (activeExisting.length >= 4) {
-      alert("All four active task slots are occupied.");
-      return;
-    }
-
-    const { error } = await sb
-      .from("lucky_orders")
-      .insert({
-        user_id: userId,
-        task_number: taskNumber,
-        product: "Admin Assigned Task",
-        image_url: null,
-        amount,
-        commission,
-        status: "Pending"
-      });
-
-    if (error) {
-      alert("Add failed: " + error.message);
-      return;
-    }
-  }
-
-
-  alert("Task saved successfully.");
-  await showAdminCustomerTasks(userId);
-};
-
-
-window.deleteAdminCustomerTask = async function(userId, orderId) {
-  if (!confirm("Are you sure you want to delete this task?")) return;
-
-  const { error } = await sb
-    .from("lucky_orders")
-    .delete()
-    .eq("id", orderId)
-    .eq("user_id", userId);
-
-  if (error) {
-    alert("Delete failed: " + error.message);
-    return;
-  }
-
-  alert("Task deleted successfully.");
-  await showAdminCustomerTasks(userId);
-};
 
 async function addAdminLuckyOrder(slot) {
   const userId = document.getElementById(`om-user-${slot}`).value;
@@ -8558,10 +8031,11 @@ async function adminUpdateCustomerProfile(userId, patchObj, newLoginPassword = "
     .eq("id", userId)
     .single();
 
-if (fetchErr) {
-  console.error("Profile fetch error:", fetchErr);
-  throw fetchErr;
-}
+  if (fetchErr) {
+    console.error("Profile fetch error:", fetchErr);
+    alert("Failed to load user profile: " + fetchErr.message);
+    return;
+  }
 
   const nextMeta = {
     ...(row?.metadata || {}),
@@ -8581,10 +8055,12 @@ if (fetchErr) {
       metadata: nextMeta
     })
     .eq("id", userId);
-if (updErr) {
-  console.error("Admin profile update error:", updErr);
-  throw updErr;
-}
+
+  if (updErr) {
+    console.error("Admin profile update error:", updErr);
+    alert("Update failed: " + updErr.message);
+    return;
+  }
 
   // Database update successful hone ke baad local state update
   Object.assign(usr, patchObj);
@@ -8613,57 +8089,10 @@ async function onAdminSlideLockToggle(userId, isLocked) {
 async function onAdminWdBlockToggle(userId, isBlocked) {
   await adminUpdateCustomerProfile(userId, { wdBlock: Boolean(isBlocked) });
 }
-
 async function onAdminResetTasks(userId) {
-  if (!userId) return;
-
-  if (!confirm(
-    "Reset this customer's tasks and completed history? Wallet balance will NOT change."
-  )) return;
-
-  try {
-    // Reset profile task counters
-    await adminUpdateCustomerProfile(userId, {
-      completedTasks: 0,
-      tasksCompleted: 0,
-      todayEarn: 0,
-      todayCommission: 0,
-      productRevealed: false,
-      pendingTaskCommission: null
-    });
-
-    // Delete only this customer's Lucky Order records
-    const { error: deleteError } = await sb
-      .from("lucky_orders")
-      .delete()
-      .eq("user_id", userId);
-
-    if (deleteError) throw deleteError;
-
-    // Clear only this customer's local history
-    if (Array.isArray(state.ordersHistory)) {
-      state.ordersHistory = state.ordersHistory.filter(
-        item => String(item.userId) !== String(userId)
-      );
-    }
-
-    if (typeof saveState === "function") {
-      saveState();
-    }
-
-    if (typeof renderAll === "function") {
-      renderAll();
-    }
-
-    await showAdminCustomerTasks(userId);
-
-    alert("Customer tasks and history reset successfully.");
-
-  } catch (error) {
-    console.error("Admin reset error:", error);
-    alert("Reset failed: " + error.message);
-  }
+  await adminUpdateCustomerProfile(userId, { tasksCompleted: 0, todayCommission: 0 });
 }
+
   async function adminSaveAdminAuthSettings() {
   const email = document.getElementById('adm-set-email').value.trim().toLowerCase();
   const pass = document.getElementById('adm-set-adminpass').value.trim();
@@ -8782,55 +8211,59 @@ async function adminSaveUserSetting(userId, patch) {
   }
 }
 async function adminSavePlatformSettings() {
-  const { data: authData, error: authError } = await sb.auth.getUser();
+    const newTrc = document.getElementById('adm-set-trc20').value.trim();
+    const newTg = document.getElementById('adm-set-tg').value.trim();
+    const newWa = (document.getElementById('adm-set-wa')?.value || '')
+        .trim().replace(/[^0-9]/g, '');
 
-  if (authError || !authData?.user) {
-    alert("Please login as Main Admin.");
-    return;
-  }
+    try {
+        const { data, error } = await sb
+            .from('platform_settings')
+            .update({
+                trc20_address: newTrc,
+                telegram_support: newTg,
+                whatsapp_support: newWa
+            })
+            .eq('id', 1)
+            .select();
 
-  const { data: profile, error: profileError } = await sb
-    .from("profiles")
-    .select("role")
-    .eq("id", authData.user.id)
-    .single();
+        if (error) throw error;
 
-  if (profileError || profile?.role !== "admin") {
-    alert("Only Main Admin can change global platform settings.");
-    return;
-  }
+        if (!data || data.length === 0) {
+            throw new Error("Settings update nahi hui. Admin permission check karein.");
+        }
 
-  const newTrc = document.getElementById("adm-set-trc20").value.trim();
-  const newTg = document.getElementById("adm-set-tg").value.trim();
-  const newWa = (document.getElementById("adm-set-wa")?.value || "")
-    .trim().replace(/[^0-9]/g, "");
+        state.platformConfig.trc20Address = newTrc;
+        state.platformConfig.telegramSupport = newTg;
+        state.platformConfig.whatsappSupport = newWa;
 
-  try {
-    const { data, error } = await sb
-      .from("platform_settings")
-      .update({
-        trc20_address: newTrc,
-        telegram_support: newTg,
-        whatsapp_support: newWa
-      })
-      .eq("id", 1)
-      .select();
+        saveState();
+        alert("Platform settings updated successfully!");
 
-    if (error) throw error;
-
-    if (!data || data.length === 0) {
-      throw new Error("Settings update nahi hui. Admin permission check karein.");
+    } catch (error) {
+        console.error("Settings error:", error);
+        alert("Settings update failed: " + error.message);
     }
-
-    applyPlatformSettings(data[0]);
-
-    alert("Platform settings updated successfully!");
-
-  } catch (error) {
-    console.error("Settings error:", error);
-    alert("Settings update failed: " + error.message);
-  }
 }
+
+window.handleCustLogout = async function () {
+    try {
+        const { error } = await sb.auth.signOut();
+
+        if (error) {
+            console.error("Customer logout error:", error);
+            alert("Logout nahi ho saka. Dobara try karein.");
+            return;
+        }
+
+        console.log("Customer logged out successfully.");
+
+    } catch (err) {
+        console.error("Logout failed:", err);
+        alert("Logout error: " + err.message);
+    }
+};
+
 
 
 async function createSubadminAccount() {
@@ -9019,9 +8452,7 @@ async function loadSubadmins() {
         String(item.account_status || "").toLowerCase() === "active";
 
       return `
-<div class="subadmin-card"
-  data-subadmin-id="${esc(id)}"
-  data-referral-code="${esc(code)}">
+        <div class="subadmin-card" data-subadmin-id="${esc(id)}">
 
           <div class="subadmin-card-header">
             <div>
@@ -9106,14 +8537,13 @@ document.getElementById("admin-subadmin-list")?.addEventListener("click", async 
     return;
   }
 
- if (action === "edit") {
-  const name = card.querySelector(".subadmin-name")?.textContent || "";
-  const email = card.querySelector(".subadmin-email")?.textContent || "";
-  const referralCode = card.dataset.referralCode || "";
+  if (action === "edit") {
+    const name = card.querySelector(".subadmin-name")?.textContent || "";
+    const email = card.querySelector(".subadmin-email")?.textContent || "";
 
-  editSubadmin(id, name, email, referralCode);
-  return;
-}
+    await editSubadmin(id, name, email);
+    return;
+  }
 
   if (action === "status") {
     await changeSubadminStatus(id, button.dataset.active === "true");
@@ -9150,6 +8580,38 @@ async function callSubadminFunction(payload) {
 }
 
 
+// EDIT NAME, EMAIL AND PASSWORD
+async function editSubadmin(id, oldName, oldEmail) {
+  const name = prompt("Enter new Sub-Admin name:", oldName);
+  if (name === null) return;
+
+  const email = prompt("Enter new Sub-Admin email:", oldEmail);
+  if (email === null) return;
+
+  const password = prompt(
+    "Enter new password (minimum 6 characters), or leave blank to keep current password:"
+  );
+  if (password === null) return;
+
+  try {
+    await callSubadminFunction({
+      action: "update",
+      subadmin_id: id,
+      name: name.trim(),
+      email: email.trim(),
+      ...(password.trim() ? { password: password.trim() } : {})
+    });
+
+    alert("Sub-Admin details updated successfully.");
+    await loadSubadmins();
+
+  } catch (err) {
+    console.error("Edit Sub-Admin error:", err);
+    alert("Update failed: " + err.message);
+  }
+}
+
+
 // ACTIVATE / DEACTIVATE
 async function changeSubadminStatus(id, active) {
   const actionText = active ? "activate" : "deactivate";
@@ -9174,96 +8636,6 @@ async function changeSubadminStatus(id, active) {
   }
 }
 
-
-let currentEditingSubadminId = null;
-
-// Open Edit Form
-function editSubadmin(id, oldName, oldEmail, oldReferralCode) {
-  currentEditingSubadminId = id;
-
-  document.getElementById("edit-subadmin-name").value = oldName;
-  document.getElementById("edit-subadmin-email").value = oldEmail;
-  document.getElementById("edit-subadmin-password").value = "";
-  document.getElementById("edit-subadmin-referral").value = oldReferralCode;
-
-  document.getElementById("subadmin-create-card").style.display = "none";
-  document.getElementById("subadmin-list-card").style.display = "none";
-  document.getElementById("subadmin-edit-panel").style.display = "block";
-
-  document.getElementById("subadmin-edit-panel").scrollIntoView({
-    behavior: "smooth",
-    block: "start"
-  });
-}
-
-// Cancel Edit
-function cancelSubadminEdit() {
-  currentEditingSubadminId = null;
-
-  document.getElementById("subadmin-edit-panel").style.display = "none";
-  document.getElementById("subadmin-create-card").style.display = "block";
-  document.getElementById("subadmin-list-card").style.display = "block";
-
-  document.getElementById("edit-subadmin-password").value = "";
-}
-
-// Save Edit
-async function saveSubadminEdit() {
-  if (!currentEditingSubadminId) {
-    alert("Sub-Admin select nahi hua.");
-    return;
-  }
-
-  const name = document.getElementById("edit-subadmin-name").value.trim();
-  const email = document.getElementById("edit-subadmin-email").value.trim().toLowerCase();
-  const password = document.getElementById("edit-subadmin-password").value;
-  const referralCode = document.getElementById("edit-subadmin-referral").value.trim().toUpperCase();
-
-  if (!name || !email || !referralCode) {
-    alert("Name, Email aur Referral Code required hain.");
-    return;
-  }
-
-  if (password && password.length < 6) {
-    alert("Password minimum 6 characters ka hona chahiye.");
-    return;
-  }
-
-  const saveButton = document.querySelector(
-    '#subadmin-edit-panel button[onclick="saveSubadminEdit()"]'
-  );
-
-  try {
-    if (saveButton) {
-      saveButton.disabled = true;
-      saveButton.textContent = "Saving...";
-    }
-
-    const result = await callSubadminFunction({
-      action: "update",
-      subadmin_id: currentEditingSubadminId,
-      name,
-      email,
-      referral_code: referralCode,
-      ...(password ? { password } : {})
-    });
-
-    alert("Sub-Admin details updated successfully!");
-
-    cancelSubadminEdit();
-    await loadSubadmins();
-
-  } catch (err) {
-    console.error("Edit Sub-Admin error:", err);
-    alert("Update failed: " + err.message);
-
-  } finally {
-    if (saveButton) {
-      saveButton.disabled = false;
-      saveButton.textContent = "Save Changes";
-    }
-  }
-}
 
 // DELETE SUB-ADMIN
 async function deleteSubadmin(id, name) {
