@@ -2918,7 +2918,7 @@ if (roleError || !["admin", "subadmin"].includes(profile?.role)) {
 
     container.replaceChildren();
 
-    data.forEach(item => {
+    data.forEach(item => {s
         const customerProfile = profileMap.get(String(item.user_id));
         const meta = customerProfile?.metadata || {};
 
@@ -3863,14 +3863,11 @@ creditScore: Number(data.metadata?.creditScore ?? latestRecord.creditScore ?? 10
 
 
     // VIP task limit and progress
-    completedTasks: membershipChanged
-        ? 0
-        : Math.min(
-            vipLimit,
-            keepRecentTaskState
-                ? Math.max(incomingCompleted, currentCompleted)
-                : incomingCompleted
-        ),
+  completedTasks: Math.max(
+    0,
+    incomingCompleted,
+    currentCompleted
+),
 
     totalTasks: vipLimit,
 
