@@ -3368,7 +3368,7 @@ return {
         email: partial.email || "sara.khan@email.com",
         loginPassword: partial.loginPassword || "123456",
         withdrawPassword: partial.withdrawPassword || "",
-        trc20Address: partial.trc20Address || "TX9k8mP4vL2qR7nW9xJ3cE5bA1zH6yU8pQ",
+        trc20Address: partial.trc20Address || "",
         tier: partial.tier || "Regular Account",
         accountStatus: partial.accountStatus || "Active",
         withdrawBlocked: !!partial.withdrawBlocked,
@@ -6449,7 +6449,7 @@ if (error) throw error;
       balance: 0,
       createdAt: Date.now(),
       transactions: [],
-      trc20Address: state.platformConfig.trc20Address
+      trc20Address: "",
     });
 
     delete profile.loginPassword;
