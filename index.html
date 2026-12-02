@@ -2679,6 +2679,7 @@ async function refreshAdminVipDisplayCache() {
   renderAdminUserLines();
 }
 // CUSTOMER VIP DISPLAY - READ ONLY
+// CUSTOMER VIP DISPLAY - READ ONLY
 
 async function loadCustomerVipStatus(userId = null) {
     try {
@@ -2705,20 +2706,10 @@ async function loadCustomerVipStatus(userId = null) {
             return;
         }
 
-        if (!data) {
-            console.warn("VIP membership row not found:", userId);
-            return;
-        }
-
-        const level = String(data.vip_level || "Regular").trim();
-        const active = data.is_active === true;
-
-        // Find existing customer record
         let customer = (state.users || []).find(
             u => String(u.id || u.user_id) === String(userId)
         );
 
-        // If customer record is missing, create a basic one
         if (!customer) {
             customer = {
                 id: userId,
@@ -2728,24 +2719,41 @@ async function loadCustomerVipStatus(userId = null) {
                 completedTasks: 0
             };
 
-            state.users = [
-                ...(state.users || []).filter(
-                    u => String(u.id || u.user_id) !== String(userId)
-                ),
-                customer
-            ];
+            state.users = [...(state.users || []), customer];
         }
 
-        customer.vipLevel = level;
-        customer.vipActive = active;
-        customer.tier = active ? level : "Regular Account";
+        const validLevels = ["VIP", "VIP 1", "VIP 2", "VIP 3"];
+
+        const dbLevel = String(data?.vip_level || "Regular").trim();
+        const validVip = validLevels.includes(dbLevel.toUpperCase());
+
+        customer.vipLevel = validVip ? dbLevel : "Regular";
+        customer.vipActive = !!data && data.is_active === true && validVip;
+
+        customer.tier = customer.vipActive
+            ? customer.vipLevel
+            : "Regular Account";
+
         customer.totalTasks = getCustomerTaskLimit(customer);
 
-        customer.completedTasks = Number(
-            customer.completedTasks || customer.tasksCompleted || 0
+        // Preserve completed task count
+        customer.completedTasks = Math.max(
+            0,
+            Number(customer.completedTasks ?? customer.tasksCompleted ?? 0)
         );
 
         customer.tasksCompleted = customer.completedTasks;
+
+        const levelEl = document.getElementById("vip-customer-level");
+        const statusEl = document.getElementById("vip-customer-status");
+
+        if (levelEl) {
+            levelEl.textContent = customer.vipLevel;
+        }
+
+        if (statusEl) {
+            statusEl.textContent = customer.vipActive ? "Active" : "Inactive";
+        }
 
         console.log("VIP STATUS APPLIED:", {
             userId,
@@ -2754,12 +2762,6 @@ async function loadCustomerVipStatus(userId = null) {
             totalTasks: customer.totalTasks,
             completedTasks: customer.completedTasks
         });
-
-        const levelEl = document.getElementById("vip-customer-level");
-        const statusEl = document.getElementById("vip-customer-status");
-
-        if (levelEl) levelEl.textContent = level;
-        if (statusEl) statusEl.textContent = active ? "Active" : "Inactive";
 
         renderAll();
 
@@ -2918,7 +2920,7 @@ if (roleError || !["admin", "subadmin"].includes(profile?.role)) {
 
     container.replaceChildren();
 
-    data.forEach(item => {s
+data.forEach(item => {
         const customerProfile = profileMap.get(String(item.user_id));
         const meta = customerProfile?.metadata || {};
 
