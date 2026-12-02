@@ -3800,11 +3800,28 @@ const currentCompleted = Number(
   latestRecord.completedTasks ?? latestRecord.tasksCompleted ?? 0
 );
 
+const savedLocalProgress = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("cust_progress_" + user.id) || "{}");
+  } catch (e) {
+    return {};
+  }
+})();
+
 const incomingTodayEarn = Number(
   data.metadata?.todayEarn ?? data.metadata?.todayCommission ?? 0
 );
-const currentTodayEarn = Number(
-  latestRecord.todayEarn ?? latestRecord.todayCommission ?? 0
+const currentTodayEarn = Math.max(
+  Number(latestRecord.todayEarn ?? latestRecord.todayCommission ?? 0),
+  Number(savedLocalProgress.todayEarn ?? 0)
+);
+
+const incomingTodayComm = Number(
+  data.metadata?.todayCommission ?? data.metadata?.todayEarn ?? 0
+);
+const currentTodayComm = Math.max(
+  Number(latestRecord.todayCommission ?? latestRecord.todayEarn ?? 0),
+  Number(savedLocalProgress.todayCommission ?? 0)
 );
 
 const { data: vipData, error: vipError } = await sb
@@ -3864,35 +3881,26 @@ const record = makeUserRecord({
 creditScore: Number(data.metadata?.creditScore ?? latestRecord.creditScore ?? 100),
 
 
-    // VIP task limit and progress
-  completedTasks: Math.max(
-    0,
-    incomingCompleted,
-    currentCompleted
-),
+  // VIP task limit and progress (kabhi khud ba khud kam ya 0 nahi hoga — sirf Admin Reset par 0 hoga)
+    completedTasks: Math.max(
+      0,
+      incomingCompleted,
+      currentCompleted,
+      Number(savedLocalProgress.completedTasks ?? 0)
+    ),
 
     totalTasks: vipLimit,
 
-    // Today's earnings
-    todayEarn: membershipChanged
-        ? 0
-        : (
-            keepRecentTaskState
-                ? Math.max(incomingTodayEarn, currentTodayEarn)
-                : incomingTodayEarn
-        ),
+    // Today's earnings & commission (live save, kabhi khud ba khud 0 nahi hoga)
+    todayEarn: Number(
+      Math.max(0, incomingTodayEarn, currentTodayEarn).toFixed(2)
+    ),
 
-    todayCommission: membershipChanged
-        ? 0
-        : (
-            keepRecentTaskState
-                ? Math.max(incomingTodayEarn, currentTodayEarn)
-                : incomingTodayEarn
-        ),
+    todayCommission: Number(
+      Math.max(0, incomingTodayComm, currentTodayComm).toFixed(2)
+    ),
 
-    _taskSyncUntil: membershipChanged
-        ? 0
-        : (latestRecord._taskSyncUntil || 0)
+    _taskSyncUntil: latestRecord._taskSyncUntil || 0
 });
 
 delete record.loginPassword;
@@ -5358,6 +5366,14 @@ currentUser.totalTasks = u.totalTasks;
     currentUser.pendingTaskCommission = null;
     currentUser.balance = updatedBal;
     currentUser._taskSyncUntil = Date.now() + 8000;
+try {
+      localStorage.setItem("cust_progress_" + u.id, JSON.stringify({
+        completedTasks: nextCompletedCount,
+        todayEarn: nextTodayEarn,
+        todayCommission: nextTodayEarn,
+        updatedAt: Date.now()
+      }));
+    } catch (e) {}
 
     state.ordersHistory.unshift({
       userId: u.id,
